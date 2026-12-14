@@ -1,8 +1,8 @@
-# Troubleshooting
+# Troubleshooting guide
 
 ## `ERROR: unable to download video data: HTTP Error 403: Forbidden`
 
-This is the error that started this page. Here is the real log it is based on:
+This section describes a common YouTube extraction failure. The sample output below is illustrative:
 
 ```
 WARNING: Your yt-dlp version (2026.03.13) is older than 90 days!
@@ -12,33 +12,26 @@ WARNING: Your yt-dlp version (2026.03.13) is older than 90 days!
 ERROR: unable to download video data: HTTP Error 403: Forbidden
 ```
 
-### What is actually happening
+### Likely cause
 
-Nothing is wrong with your link, your folder, or ffmpeg. Two things combine:
+The example points to two possible contributing factors:
 
-1. **Your yt-dlp is old.** `2026.03.13` is 186 days old as of 2026-09-15; the
-   newest stable release is `2026.08.19`.
-2. **That old version asks YouTube through a client YouTube now blocks.** The
-   line `Downloading android vr player API JSON` means yt-dlp picked the
-   `android_vr` player client. YouTube started returning 403 for the signed
-   stream URLs it hands out. It was reported as
+1. **The installed yt-dlp version is outdated.** The example uses `2026.03.13`; yt-dlp releases change over time, so check the project’s current release before troubleshooting further.
+2. **The selected YouTube player client may be rejected.** The line `Downloading android vr player API JSON` indicates that yt-dlp selected the `android_vr` player client. Source-side behavior and client availability can change. This issue was reported as
    [yt-dlp issue #17456](https://github.com/yt-dlp/yt-dlp/issues/17456) and
-   fixed by removing `android_vr` from the default clients in
+   addressed by removing `android_vr` from the default clients in
    [PR #17461](https://github.com/yt-dlp/yt-dlp/pull/17461), which shipped in
-   release **2026.08.19** — the release notes literally say
-   *"youtube: Remove `android_vr` from default clients"*.
+   release **2026.08.19**, whose release notes state: *“youtube: Remove `android_vr` from default clients.”*
 
-In 2026.08.19 the defaults are `visionos, web` instead of `android_vr, web`.
-So the same link that 403s for you works on a current build.
+The documented defaults changed in that release. This may resolve the specific failure, but it does not guarantee that every URL will work; source-site behavior changes over time.
 
-### Fix 1 — update yt-dlp (fixes this case)
+### Step 1 — update yt-dlp
 
-Your warning says *"You installed yt-dlp with pip or using the wheel from
-PyPi; Use that to update."* So:
+If the warning indicates that yt-dlp was installed with pip, update it with:
 
 ```bash
 python -m pip install -U yt-dlp        # Windows: py -m pip install -U yt-dlp
-yt-dlp --version                       # must print 2026.08.19 or newer
+yt-dlp --version                       # confirm the installed version
 ```
 
 If you installed the standalone `yt-dlp.exe` instead, use its own updater:
@@ -47,26 +40,21 @@ If you installed the standalone `yt-dlp.exe` instead, use its own updater:
 yt-dlp -U
 ```
 
-Got `error: externally-managed-environment`? Then one of these:
+If your operating system reports `externally-managed-environment`, avoid overriding the system Python environment. Use a virtual environment or install yt-dlp with pipx, for example:
 
 ```bash
-python -m pip install -U --user --break-system-packages yt-dlp
-# or, cleaner:
-python -m pip install pipx && python -m pipx install yt-dlp
+python -m pip install --user pipx
+python -m pipx install yt-dlp
 ```
 
-Note that `apt`/`brew` copies of yt-dlp are often months behind. If
-`yt-dlp --version` still prints an old date after updating, a package-manager
-copy is earlier on your `PATH` and is the one being run.
+Package-manager versions may lag behind upstream releases. If the reported version does not change after updating, check which executable is first on `PATH`.
 
-`ytgrab.py` does this for you: pick **u** in the menu, or run
+`ytgrab.py` can perform this update. Select **u** in its menu, or run
 `python3 scripts/ytgrab.py --update`.
 
-### Fix 2 — install a JavaScript runtime (deno)
+### Step 2 — install or configure a JavaScript runtime
 
-Recent yt-dlp only enables **deno** by default. With no JS runtime it warns
-*"No supported JavaScript runtime could be found"* and falls back to a single
-player client, which is much easier for YouTube to block.
+yt-dlp may use a JavaScript runtime to support some YouTube extraction paths. If it reports that no supported runtime is available, install a supported runtime such as deno or configure an installed runtime.
 
 ```bash
 # Windows (PowerShell)
@@ -77,100 +65,81 @@ brew install deno
 curl -fsSL https://deno.land/install.sh | sh
 ```
 
-Already have **node** or **bun**? They work, but yt-dlp will not use them
-unless you ask. `ytgrab.py` detects them and passes the flag automatically:
+If you already have **node** or **bun**, configure yt-dlp to use it. `ytgrab.py` detects supported runtimes and can pass the appropriate option:
 
 ```bash
 yt-dlp --js-runtimes node:/usr/bin/node "URL"
 ```
 
-### Fix 3 — retry with a different player client (the PO-token problem)
+### Step 3 — check player-client and PO-token requirements
 
-Since mid-2026 YouTube also *withholds* HD formats (or 403s) when a request has
-no **PO token** - a proof-of-origin value only its own browser JS can make. The
-symptom is a download that "succeeds" at 360p, or a 403 on the good formats.
-The community-verified order that works now:
+Some YouTube extraction paths may require a **PO token** (proof-of-origin token). Missing or invalid tokens can limit available formats or cause HTTP errors. Client support and token requirements change frequently. The following are diagnostic examples, not guaranteed fixes:
 
 ```bash
-# 1. the tv client needs NO PO token and no account - fixes most cases
+# 1. Try the TV client; availability and authentication requirements can vary.
 yt-dlp --extractor-args "youtube:player_client=tv" -f "bv*+ba/b" "URL"
-# 2. skip the dead android clients, add web_safari (no "default," prefix —
-#    a leading "-name" already means "remove from the default set")
+# 2. Try removing android_vr and adding web_safari. Do not add "default," here;
+#    a leading "-name" removes that client from the default set.
 yt-dlp --extractor-args "youtube:player_client=-android_vr,web_safari" "URL"
-# 3. the embedded/tv mix some builds need
+# 3. Test an embedded/web/TV combination if appropriate for the installed version.
 yt-dlp --extractor-args "youtube:player_client=web_embedded,web,tv" "URL"
 ```
 
-`-name` means "remove this client from the default set", so
-`-android_vr,web_safari` is "the normal defaults, minus android_vr, plus
-web_safari". (Writing `default,-android_vr` is invalid — "default" is not
-itself a client name.)
+In the client-list syntax shown above, a leading hyphen removes a client from the default set. Refer to the documentation for the installed yt-dlp version before using extractor arguments; valid client names and syntax can change.
 
-To get the *web* clients at full quality you need a PO-token provider. GrabBox
-vendors the `bgutil-ytdlp-pot-provider` plugin (it registers with yt-dlp
-automatically), and the retry ladder above is exactly this order.
+A PO-token provider may be required for some web-client formats. GrabBox packages `bgutil-ytdlp-pot-provider` in supported builds; provider behavior and source-site requirements may change. The command examples above are manual diagnostics and do not necessarily match GrabBox’s internal retry sequence.
 
-The clients that exist in 2026.08.19 are:
+This sample client list was checked against yt-dlp 2026.08.19 and may be outdated:
 `tv, tv_downgraded, tv_simply, web, web_safari, web_embedded, web_music,
 web_creator, mweb, android, android_vr, ios, visionos`.
 
-> Older blog posts tell you to use `player_client=default,-android_sdkless`.
-> That client no longer exists in 2026.08.19 — you will just get
-> `WARNING: Skipping unsupported client "android_sdkless"`.
+> Some older guides refer to `player_client=default,-android_sdkless`. Verify client names against your installed yt-dlp version; unsupported clients may be ignored or reported as warnings.
 
-`ytgrab.py` walks this ladder on its own: it tries the defaults, then
-`-android_vr + web_safari`, then the TV clients, then IPv4, and tells you what
-each attempt was doing.
+`ytgrab.py` retries selected client combinations and may also try IPv4. Its behavior can change with future releases.
 
-### Fix 4 — pass your browser cookies
+### Step 4 — use browser cookies when authentication is required
 
-Age-restricted, members-only, or bot-flagged videos need a real session:
+Some age-restricted, members-only, or session-gated content requires an authenticated browser session:
 
 ```bash
 yt-dlp --cookies-from-browser chrome  "URL"   # or firefox / edge / brave / safari
 ```
 
-Close the browser first, and make sure the video plays in it. In `ytgrab.py`
-this is menu option **c**.
+Close the browser before cookie extraction if the browser database is locked. Confirm that the content is accessible in that browser. In `ytgrab.py`, this is menu option **c**.
 
-### Fix 5 — stop forcing one format
+### Step 5 — allow yt-dlp to select a format
 
-If the 403 only hits format `251`/`400`, let yt-dlp choose again, or check what
-is actually on offer:
+If an error occurs only for a forced format, allow yt-dlp to choose an available format or inspect the formats first:
 
 ```bash
 yt-dlp -F "URL"        # list formats
 yt-dlp    "URL"        # no -f: let yt-dlp pick
 ```
 
-### Fix 6 — it may be your network
+### Step 6 — check network conditions
 
-If it works on a phone hotspot but not on your Wi‑Fi, the IP or the route is
-the problem, not yt-dlp:
+If a download works over a mobile hotspot but not over Wi-Fi, the network route or public IP may be contributing:
 
 ```bash
 yt-dlp -4 "URL"        # force IPv4
 ```
 
-Turn off VPN/proxy, or wait — 429 (`Too Many Requests`) means you need to slow
-down, not retry harder.
+Temporarily disable a VPN or proxy if appropriate, or wait before retrying. HTTP 429 means the service is rate-limiting requests; repeated retries may make the limit last longer.
 
 ### Still broken?
 
-Get the full log and file it upstream — that is how these get fixed in days
-instead of months:
+For a persistent yt-dlp extraction issue, collect a verbose log and consult the upstream issue tracker:
 
 ```bash
 yt-dlp -vU "URL"
 ```
 
 Paste the whole output into <https://github.com/yt-dlp/yt-dlp/issues>.
-Meanwhile, `https://github.com/yt-dlp/yt-dlp-nightly-builds/releases` usually
-has the fix before the stable release does.
+A nightly build may contain a fix before it reaches a stable release, but it can be less stable. Use it only if you understand the trade-off.
 
 ---
 
-## Other errors you will meet
+## Other common errors
 
 | Message | Cause | Fix |
 |---|---|---|
@@ -180,34 +149,21 @@ has the fix before the stable release does.
 | `Sign in to confirm you're not a bot` | IP/session flagged | `--cookies-from-browser chrome` |
 | `HTTP Error 429` | Rate limited | Wait 15+ min, download fewer items per run |
 | `WARNING: Your yt-dlp version is older than 90 days` | Stale build | `python -m pip install -U yt-dlp` |
-| File plays on PC but not on the phone | Container mismatch | Choose mp4 (1), m4a (4) or mp3 (5) — not opus/flac |
+| File does not play on a particular device | Container or codec incompatibility | Choose a format supported by the target player; the `ytgrab.py` menu offers common presets |
 
-`python3 scripts/ytgrab.py --doctor` checks yt-dlp, ffmpeg and the JS runtime in one
-go and tells you which of the above apply to you.
+`python3 scripts/ytgrab.py --doctor` checks yt-dlp, ffmpeg, and the JavaScript runtime and reports detected issues.
 
 ---
 
-## Android: "Engine failed to start — failed to initialize"
+## Android: “Engine failed to start — failed to initialize”
 
-The app opens fine, but the red banner is already there and the **Grab**
-button is greyed out. Nothing about the phone is wrong: the engine is
-yt-dlp plus a Python runtime, both shipped inside the APK as native
-libraries, and the app has to unpack them before it can run anything.
+If the app shows an engine-initialization error and disables **Grab**, the bundled yt-dlp/Python runtime may not have initialized correctly. The engine is distributed in native libraries that Android must extract before use.
 
-### What is actually happening
+### Likely cause
 
-`youtubedl-android` stores the Python runtime as `libpython.zip.so` and
-ffmpeg as `libffmpeg.so`, and during `init()` it reads them straight out of
-`ApplicationInfo.nativeLibraryDir`. If the APK stored those `.so` files
-*uncompressed* — which is what Android Gradle Plugin 8 does by default —
-the installer never extracts them, `nativeLibraryDir` is empty on disk,
-and `init()` throws. The library catches it and rethrows a bare
-`failed to initialize`, which is the whole message the app ever had to show.
+`youtubedl-android` expects the Python runtime and ffmpeg native libraries (including `libpython.zip.so` and `libffmpeg.so`) to be available in the installed native-library directory. Incorrect APK packaging can prevent extraction and cause initialization to fail. GrabBox configures legacy native-library packaging and verifies the payload in CI; if this error appears, check that the installed APK came from a successful build and inspect the full application log.
 
-The library's README lists this as a required app-side setting; GrabBox had
-it missing.
-
-### Fix — build with extracted native libs
+### Build configuration
 
 `android/app/build.gradle.kts`:
 
@@ -221,7 +177,7 @@ android {
 }
 ```
 
-and, to keep it enforced no matter what a future plugin does, in
+The manifest also declares extraction explicitly:
 `android/app/src/main/AndroidManifest.xml`:
 
 ```xml
@@ -230,7 +186,7 @@ and, to keep it enforced no matter what a future plugin does, in
     ... >
 ```
 
-Either one is enough on its own; the app ships both.
+The Gradle packaging option and manifest attribute are kept in sync. The build workflow verifies that the required native libraries are present in each APK.
 
 ### Checking it worked
 
@@ -242,21 +198,12 @@ unzip -l app-arm64-v8a-debug.apk | grep libpython
 adb shell run-as app.grabbox ls /data/app/*/app.grabbox*/lib/arm64
 ```
 
-If that listing is empty, the fix is not in the build yet. The app banner
-prints the real cause chain underneath the generic line, and **Retry**
-re-runs the boot without reinstalling.
+If the library directory is empty, verify the installed APK and packaging configuration. The application error banner includes additional cause details; **Retry** attempts initialization again.
 
 ---
 
-## Two honest notes
+## Audio quality and responsible use
 
-**MP3 is a re-encode.** YouTube only ever serves lossy audio (opus or aac).
-Choosing mp3 or flac converts it *again*, so it can only lose quality, never
-gain it. `flac` in particular gives you a huge file with no extra detail.
-Choose **m4a (4)** or **opus (2)** if you want the best sound per megabyte;
-choose mp3 only for old devices that cannot play anything else.
+**MP3 and FLAC may involve conversion.** If the source is lossy, converting it to another format cannot restore quality that is not present in the source. Lossless output can use more storage without adding detail. Choose a format supported by your device and appropriate for your use.
 
-**Keep it personal.** This is for keeping things you have the right to keep —
-your own uploads, Creative-Commons material, things you bought, offline copies
-of content you are allowed to store. Downloading other people's copyright
-material breaks YouTube's terms and, depending on where you live, the law.
+**Use authorized content.** Download only material you own or are authorized to retain. Website terms and applicable copyright laws may restrict downloading or storing other content.

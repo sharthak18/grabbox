@@ -1,33 +1,21 @@
-# GrabBox — install & run, on everything
+# GrabBox installation and usage guide
 
-GrabBox is the "make it a software" answer to this repo. It downloads anything
-a plain HTTP link can serve — video, audio, images, installers, archives,
-documents — plus everything yt-dlp already knows (YouTube, 1800+ sites,
-playlists). There are four ways to use it:
+GrabBox downloads supported HTTP files and content from sites supported by yt-dlp, including playlists. It can be used in four ways:
 
-1. **Desktop app** (Windows / macOS / Linux) — the flagship. One installer,
-   everything bundled, no prerequisites. → section 1a
-2. **Browser extension** — a faded toolbar icon that lights up over
-   downloadable things, right-click "Grab with GrabBox", and an in-page
-   download dialog with quality options. → section 2
-3. **Android app** (Android 6+) — native app with the engine bundled;
-   share any link straight into it. → section 4
-4. **The core** (any platform) — the Python server + web UI underneath it
-   all. This is what the desktop app and extension actually talk to.
-   → section 1b
+1. **Desktop application** (Windows, macOS, Linux): a packaged app with its download engines included. See Section 1a.
+2. **Browser extension:** detects supported links and offers context-menu and in-page actions. See Section 2.
+3. **Android application** (Android 7.0 / API 24 or later): a native app with the engine bundled and Android share support. See Section 4.
+4. **Python server and web interface:** the source-based option and backend for supported integrations. See Section 1b.
 
-Everything runs **on your device**. Nothing is uploaded anywhere.
+GrabBox has no cloud account or service that stores users’ download history. It makes network requests to the source websites and services required to resolve, download, or update content.
 
-How the downloading itself got fast — and learned to never lose its place:
-**[HORSE.md](HORSE.md)**, the segmented-engine spec shared by every platform.
+For details about segmented transfers and resumable downloads, see the [download-engine specification](HORSE.md).
 
 ---
 
-## 1a. Desktop app (recommended on computers)
+## 1a. Desktop application
 
-Download from the **[Releases page](https://github.com/sharthak18/A-WAY-TO-DOWNLOAD-YOUTUBE-AUDIO-/releases/latest)**
-— the front-page [README](../README.md#download) has one-click buttons. File names
-are stable, so `…/releases/latest/download/<name>` always fetches the newest build:
+Download an installer from the [GitHub Releases page](https://github.com/sharthak18/grabbox/releases/latest). Stable asset names are used for the latest release:
 
 | OS | File | Install |
 |---|---|---|
@@ -36,21 +24,15 @@ are stable, so `…/releases/latest/download/<name>` always fetches the newest b
 | macOS (Intel) | `GrabBox-macOS-Intel.dmg` | same |
 | Linux | `GrabBox-Linux.AppImage` (no install) or `GrabBox-Linux.deb` | `chmod +x` the AppImage, or `sudo apt install ./GrabBox-Linux.deb` |
 
-(Unreleased builds of every push are also under **Actions → desktop (Tauri) →
-Artifacts**, but those need a GitHub login and expire after 90 days.)
+(Unreleased CI artifacts are available from **Actions → desktop (Tauri) → Artifacts**. A GitHub account is required, and artifacts expire after 90 days.)
 
-yt-dlp, ffmpeg and a JS runtime are bundled **inside** the app — install and
-open, nothing else to get. It sits in the system tray, single instance:
-pasting a link while it's already running just focuses the window.
+The packaged app includes yt-dlp, ffmpeg, and a JavaScript runtime. GrabBox runs as a single instance; launching it again focuses the existing window.
 
-The flow: paste URL (or it arrives from the extension / share) → it reads the
-link → you pick kind + quality (or rename it) → Download. Files land in a
-folder you choose in Settings. The 💬 icon in the top bar and the Settings
-footer open a feedback email to **feedit18@gmail.com**.
+Typical workflow: paste or share a URL, review the detected content, choose a format and quality, then start the download. The destination folder is configurable in Settings. The feedback control opens an email to **feedit18@gmail.com**.
 
 ---
 
-## 1b. The core (server + web UI)
+## 1b. Python server and web interface
 
 You need **Python 3**, **yt-dlp**, and (for merging/converting) **ffmpeg**.
 
@@ -69,7 +51,7 @@ Then start the app:
 python3 -m grabbox            # or double-click the launcher below
 ```
 
-A window opens at `http://127.0.0.1:8765`.
+The web interface is available at `http://127.0.0.1:8765`.
 
 | Platform | Launcher |
 |---|---|
@@ -78,57 +60,34 @@ A window opens at `http://127.0.0.1:8765`.
 | macOS | double-click `scripts/grabbox.command` |
 | Anywhere | `python3 -m grabbox` from the repo root |
 
-Useful flags: `--dir FOLDER`, `--port 8765`, `--host 0.0.0.0` (reach it from
-other devices on your LAN), `--watch-clipboard` (auto-pick-up copied links).
+Common options include `--dir FOLDER`, `--port 8765`, `--host 0.0.0.0` (to allow access from other devices on the local network), and `--watch-clipboard` (to monitor copied links).
 
-Paste any link → it tells you what it is (video / audio / image / software /
-archive) and the size → pick a quality → Download. The Queue shows live
-progress; Downloads lists, opens, reveals and deletes files.
+Paste a link to inspect its content type and available formats, select an option, and start the download. The Queue displays progress; Downloads provides file-management actions.
 
-> If a download 403s, GrabBox already walks the retry ladder and tells you the
-> next step. See [TROUBLESHOOTING.md](TROUBLESHOOTING.md).
+> For HTTP 403 errors and other common failures, see [TROUBLESHOOTING.md](TROUBLESHOOTING.md).
 
 ---
 
-## 2. Browser extension (Chrome / Edge / Brave / Firefox)
+## 2. Browser extension (Chrome, Edge, Brave, and Firefox)
 
 1. Open `chrome://extensions` (or `brave://extensions`, `edge://extensions`).
    Firefox: `about:debugging#/runtime/this-firefox` → Load Temporary Add-on.
 2. Enable **Developer mode**.
 3. **Load unpacked** → select the `extension/` folder.
 
-Now:
-* The toolbar icon is **faded** on pages with nothing to grab, and lights up +
-  shows a count where there is.
-* **Right-click** any link / video / audio / image → "Grab with GrabBox".
-* **Hover** a video, image or file link → a small faded ↓ button appears; click
-  it to grab.
-* Either way an **in-page dialog** pops up right there on the page: pick kind
-  and quality, rename if you like, hit Download — you never leave the tab.
-* The popup lists every detected downloadable thing on the page.
+After installation, the extension can indicate detected media, provide a context-menu action, and show an in-page dialog for selecting download options. A popup lists detected downloadable items.
 
-The extension needs the app running on the same machine — either the desktop
-app (section 1a) or the core server (`python3 -m grabbox`, section 1b). It
-talks to `http://127.0.0.1:8765`, nothing touches the internet but the
-download itself.
+The extension requires either the desktop application (Section 1a) or the Python server (Section 1b) to be running on the same computer. It communicates with the local server at `http://127.0.0.1:8765`; the download request then goes to the relevant source website.
 
 ---
 
-## 3. How the installers get built
+## 3. Build and release workflows
 
 Three workflows in `.github/workflows/`:
 
-* **release** — the one that matters to users. **Actions → release → Run
-  workflow** → type a version (`0.2.1`), or push a tag `v0.2.1`. It stamps the
-  version into the desktop and Android apps (`tools/stamp_version.py`), builds
-  every installer, and publishes a GitHub Release with the stable file names
-  from section 1a plus `SHA256SUMS.txt`.
-* **desktop (Tauri)** — compiles the desktop app on every push as a smoke test
-  (artifacts under Actions, login required, 90-day expiry).
-* **build** — same idea for the Android APKs and a single-folder PyInstaller
-  build per OS (`GrabBox-windows-latest`, `GrabBox-ubuntu-latest`,
-  `GrabBox-macos-latest`), handy for USB sticks. To build that one locally
-  (from the repo root):
+* **release:** Run **Actions → release → Run workflow** and enter a version (for example, `0.2.1`), or push a tag such as `v0.2.1`. The workflow stamps the version into the desktop and Android builds, creates installers, and publishes a GitHub Release with stable filenames and `SHA256SUMS.txt`.
+* **desktop (Tauri):** Compiles desktop targets on pushes. Artifacts are available through Actions, require a GitHub account, and expire after 90 days.
+* **build:** Builds Android APKs and a single-folder PyInstaller package for each desktop operating system. To build the Python package locally from the repository root:
 
 ```bash
 pip install pyinstaller yt-dlp
@@ -150,70 +109,51 @@ python3 tools/make_icons.py           # extension toolbar icons, both states
 python3 tools/make_web_icons.py       # web favicon + the logo in the app header
 ```
 
-Pure Python, no Pillow — the same constraint the rest of `tools/` works under.
-Run all three or the surfaces drift apart. The generated files carry a
-"do not edit by hand" header; change `brand.py` instead.
+The icon tools use Python without Pillow. Run the relevant generators after changing the brand definition so assets remain consistent. Generated files are marked as generated; edit `brand.py` rather than editing those files directly.
 
-One detail worth knowing: `drawable/ic_stat_grabbox.xml` is the notification
-icon, and it is deliberately separate from the launcher icon. The status bar
-draws `setSmallIcon` as a flat silhouette, so pointing `DownloadService` at
-`ic_launcher_fg` is what produces the white blob in the shade.
+`drawable/ic_stat_grabbox.xml` is intentionally separate from the launcher icon. Android renders notification small icons as monochrome silhouettes; using the launcher foreground asset can produce an incorrect notification icon.
 
 ---
 
-## 4. Android
+## 4. Android application
 
-**The native app (recommended)** — a real Kotlin app with the yt-dlp engine
-bundled inside, so there is no server, no Termux, no terminal anywhere.
-Android 7.0 or newer (the bundled engine needs API 24).
+The native Kotlin application bundles the yt-dlp engine and does not require the Python server or Termux. It requires Android 7.0 (API 24) or later.
 
-1. Grab the APK for your phone from the
-   [Releases page](https://github.com/sharthak18/A-WAY-TO-DOWNLOAD-YOUTUBE-AUDIO-/releases/latest):
-   `GrabBox-Android.apk` (almost every phone from the last ~8 years),
-   `GrabBox-Android-32bit.apk` (very old 32-bit phones), or
-   `GrabBox-Android-x86_64.apk` (emulators).
-2. Install it. Android will warn about "unknown apps from this source" the
-   first time — allow it for your browser/file manager. That's the only hoop;
-   sideloading is normal for apps distributed outside the Play Store.
-3. Open **GrabBox**. That's it — the engine unpacks itself on first launch.
+1. Download the appropriate APK for your device from the
+   [Releases page](https://github.com/sharthak18/grabbox/releases/latest):
+   `GrabBox-Android.apk` is intended for most 64-bit phones; `GrabBox-Android-32bit.apk` supports older 32-bit devices; `GrabBox-Android-x86_64.apk` is intended primarily for emulators.
+2. Install the APK. Android may ask you to allow the app used to open it to install unknown apps. Only enable this for APKs you trust and obtained from the official release source.
+3. Open **GrabBox**. The bundled engine initializes on first launch.
 
-Using it:
+Basic workflow:
 
-- **Share any link → GrabBox** — from YouTube, a browser, a chat — the app
-  opens with the video already probed. Pick quality, tap Download.
-- **Or paste a link** inside the app and tap **Grab**.
-- Music saves as real audio files (m4a default, mp3/vorbis/opus available);
-  videos merge to mp4 via the bundled ffmpeg.
+- **Share a link with GrabBox** from a supported app. The app opens and inspects the link; choose a format and tap **Download**.
+- Alternatively, paste a link into GrabBox and tap **Grab**.
+- Audio formats include M4A, MP3, Vorbis, and Opus where supported. Video and audio streams are merged using the bundled ffmpeg when required.
 
-Permissions, handled the first time they matter:
+Permissions:
 
-- **Notifications** (Android 13+) — so you can see download progress and tap
-  the finished file. Grant once, never asked again.
-- **All-files access** (Android 11+) — requested so files land in the familiar
-  `Download/GrabBox` folder. If you'd rather skip it, Settings lets you switch
-  to the app's own folder instead (no permission needed, still accessible via
-  Files → GrabBox).
-- Nothing else. No account, no data leaves the phone except the downloads.
+- **Notifications (Android 13 and later):** Requested to show download progress and completion. You can deny this permission; downloads can still run, but notifications will be unavailable.
+- **All-files access (Android 11 and later):** The current app requests this special access to write downloads to shared storage. It is a sensitive permission and a Play Store policy risk; see [ANDROID_PLAY_STORE.md](ANDROID_PLAY_STORE.md).
+- **Legacy write access:** Requested on older Android versions where required for shared Downloads storage.
 
-Tips:
+The app does not require an account. It sends requests to the sites and services needed to resolve and download content, and to update the bundled downloader.
 
-- **Settings → Update yt-dlp engine** refreshes the engine over the network.
-  YouTube changes break downloaders every few months; this fixes it without
-  waiting for a new APK.
-- **Settings → Download folder** picks where files go.
+Settings:
+
+- **Update yt-dlp engine:** Downloads an engine update when one is available. Website changes may require updates to yt-dlp.
+- **Download folder:** Selects a preset or custom shared-storage destination.
 
 <details>
-<summary><b>Nerd path (Termux)</b></summary>
+<summary><b>Termux installation (advanced)</b></summary>
 
-Prefer running the same server-based UI in Termux instead (e.g. so a tablet or
-desktop on your Wi-Fi can reach it too)?
+To run the server-based interface through Termux, for example to access it from another device on your local network:
 
 ```bash
 bash android/termux-install.sh     # from the repo root
 ```
 
-It installs python + ffmpeg + yt-dlp + deno, starts the server, and opens the
-UI. Downloads go to `Download/GrabBox` on your internal storage.
+The script installs Python, ffmpeg, yt-dlp, and deno, starts the server, and opens the interface. Downloads are saved to `Download/GrabBox` on internal storage.
 </details>
 
 ---
@@ -224,15 +164,11 @@ UI. Downloads go to `Download/GrabBox` on your internal storage.
 python3 -m grabbox --host 0.0.0.0
 ```
 
-Then any phone/tablet on your Wi-Fi opens `http://<your-laptop-ip>:8765`.
-Great for sending a desktop download to a big drive while browsing on a phone.
+A phone or tablet on the same Wi-Fi network can then open `http://<your-laptop-ip>:8765`. Use this mode only on a trusted network.
 
 ---
 
-## Privacy & legality
+## Privacy and lawful use
 
-* 100% local. The only network traffic is between your device and the sites you
-  download from.
-* Use it for your own uploads, Creative-Commons material, things you bought, or
-  offline copies you are allowed to keep. Downloading other people's copyright
-  material breaks YouTube's terms and, depending on where you live, the law.
+* GrabBox does not operate a cloud service that stores download history. The app makes network requests to the websites and services needed to resolve, download, or update content.
+* Download only content you own or are authorized to retain. Website terms and copyright laws may restrict downloading or keeping other material.

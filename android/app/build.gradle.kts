@@ -8,13 +8,13 @@ plugins {
 
 android {
     namespace = "app.grabbox"
-    compileSdk = 34
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "app.grabbox"
         // youtubedl-android 0.18.1 requires Android 7.0/API 24.
         minSdk = 24
-        targetSdk = 34
+        targetSdk = 36
         versionCode = 300
         versionName = "0.3.0"
         vectorDrawables { useSupportLibrary = true }
