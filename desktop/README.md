@@ -1,57 +1,49 @@
 # GrabBox Desktop (Tauri v2)
 
-The real desktop app: one native window, real installers, everything bundled.
-Zero prerequisites — yt-dlp ships as a standalone sidecar that embeds Python.
+GrabBox Desktop packages the shared web interface in a native window and bundles the download engines as sidecar binaries. Users do not need to install Python or yt-dlp separately.
 
-```
-┌─────────────────────────────────────────────────────────────┐
-│ grabbox/web (the shared UI: HTML/CSS/JS, no framework)      │
-│   └─ driver layer: window.__TAURI__ ? invoke : fetch        │
-├──────────────────────────────┬──────────────────────────────┤
-│ Tauri (Rust) — this folder   │ Python server (grabbox/)     │
-│ spawns sidecar binaries:     │ HTTP /api/* — LAN mode,      │
-│ yt-dlp · ffmpeg · deno       │ extension backend, CLI       │
-└──────────────────────────────┴──────────────────────────────┘
+```text
+┌──────────────────────────────────────────────────────────────────┐
+│ grabbox/web — shared HTML, CSS, and JavaScript interface         │
+│   └─ driver: Tauri invoke API in desktop; HTTP fetch in web mode  │
+├────────────────────────────────┬─────────────────────────────────┤
+│ Tauri (Rust)                   │ Python server (grabbox/)        │
+│ launches yt-dlp, ffmpeg, deno  │ HTTP API, LAN mode, CLI support │
+└────────────────────────────────┴─────────────────────────────────┘
 ```
 
-Both engines share the same semantics on purpose: the YouTube client **retry
-ladder**, the plain-English **diagnostics**, the HEAD **file sniffer**, and the
-same `~/.grabbox/config.json` — switch transports without noticing.
+The desktop and Python transports share the retry ladder, diagnostics, direct-file probing, and `~/.grabbox/config.json` settings where applicable.
 
-## Build it
+## Build locally
+
+Install Rust from [rustup.rs](https://rustup.rs) and the [Tauri v2 prerequisites](https://v2.tauri.app/start/prerequisites/) for your operating system. On Ubuntu, the required packages include:
 
 ```bash
-# 1. Rust toolchain: https://rustup.rs   (plus Tauri v2 prereqs for your OS —
-#    Ubuntu: libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev)
-# 2. Tauri CLI:
+sudo apt install libwebkit2gtk-4.1-dev libgtk-3-dev \
+  libayatana-appindicator3-dev librsvg2-dev patchelf
 cargo install tauri-cli --version "^2"
-
-# 3. Stage the extension + the engine binaries sidecar-bundled per target:
-mkdir -p desktop/src-tauri/extension && cp -r extension/* desktop/src-tauri/extension/
-bash desktop/fetch-sidecars.sh --target x86_64-unknown-linux-gnu   # your triple
-
-# 4. Develop (hot window) or build installers:
-cd desktop/src-tauri
-cargo tauri dev          # opens the app; no sidecars needed if system yt-dlp exists
-cargo tauri build        # -> target/release/bundle/  {.msi,.dmg,.AppImage,.deb,...}
 ```
 
-Developers' shortcut: with no `binaries/` staged, the app falls back to
-whatever `yt-dlp` / `ffmpeg` / `deno` are on your PATH.
+Stage the browser extension and sidecar binaries for the target platform, then build:
 
-## What it adds over the Python server
+```bash
+mkdir -p desktop/src-tauri/extension
+cp -r extension/* desktop/src-tauri/extension/
+bash desktop/fetch-sidecars.sh --target x86_64-unknown-linux-gnu
 
-* Real window with icon/title, native **folder picker**, **open/reveal/delete**
-  via the OS, **clipboard** reading, and `~/.grabbox/config.json` shared config.
-* Engine **self-update**: "Update yt-dlp" runs the sidecar's own `-U`.
-* The **extension folder ships inside the bundle**, so Settings →
-  "Add the browser extension" can open it straight on disk.
+cd desktop/src-tauri
+cargo tauri dev
+cargo tauri build
+```
 
-## CI
+Replace the target triple with the one for your platform. During development, if no sidecars are staged, the app can use `yt-dlp`, `ffmpeg`, and `deno` from `PATH` where available. Release builds include staged binaries.
 
-`.github/workflows/desktop.yml` compiles all four targets on every push (smoke
-test). `.github/workflows/release.yml` — run it from the Actions tab with a
-version number, or push a `v*` tag — stamps the version, builds the same four
-targets plus Android, and publishes a GitHub Release with stable file names
-(`GrabBox-Windows-Setup.exe`, `GrabBox-macOS-AppleSilicon.dmg`, …) that the
-front-page download buttons link to.
+## Desktop-specific features
+
+- Native window and operating-system integration, including folder selection, opening or revealing files, and clipboard access.
+- yt-dlp self-update through the app's settings.
+- Browser extension files bundled with the app for easier installation.
+
+## Continuous integration and releases
+
+`.github/workflows/desktop.yml` compiles the desktop application for Linux, Windows, and both supported macOS architectures on pushes. `.github/workflows/release.yml` builds installers for those platforms, builds Android artifacts, and publishes a GitHub Release when manually dispatched or triggered by a version tag. Release filenames are listed in the repository's [README](../README.md#download).

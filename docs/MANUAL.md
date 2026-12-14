@@ -1,241 +1,103 @@
-# The terminal way: `ytgrab.py` and raw `yt-dlp`
+# Command-line guide: `ytgrab.py` and `yt-dlp`
 
-You do not need any of this to use GrabBox — the app on the
-[front page](../README.md) bundles everything. This file is for people who like a
-terminal, or who want to understand what happens underneath. Both tools here
-need **Python 3**, **yt-dlp** and **ffmpeg** installed on your computer.
+The GrabBox desktop and Android applications include their download engines. This guide is for users who prefer the terminal or want to understand the underlying workflow. The examples require Python 3, yt-dlp, and ffmpeg when conversion or stream merging is needed.
 
----
+## Use the `ytgrab.py` helper
 
-## The easy way: `ytgrab.py`
-
-Instead of memorising flags, run the menu:
+The repository includes an interactive helper that checks dependencies and provides common download options:
 
 ```bash
-python3 scripts/ytgrab.py   # Linux / macOS   (Windows: double-click scripts\ytgrab.bat)
+python3 scripts/ytgrab.py   # Linux / macOS; on Windows, run scripts\ytgrab.bat
 ```
 
-```
-================================
-  ytgrab  -  keep your media local
-================================
-  yt-dlp : 2026.08.19
-           27 day(s) old (fresh - update if older than 45 days)
-  ffmpeg : /usr/bin/ffmpeg
-  JS     : deno (~/.deno/bin/deno)
+The menu includes options for video, audio, playlists, browser cookies, format inspection, updating yt-dlp, and checking the local setup. Exact labels may change between versions.
 
-Paste your URL: https://youtu.be/OfS1jFck8YQ
-
-Choose format:
-  1) Best video + audio (mp4, works on any phone)
-  2) Audio - opus (best quality per MB, small files)
-  3) Audio - flac (lossless container, big files)
-  4) Audio - m4a (great quality, plays everywhere)
-  5) Audio - mp3 (maximum compatibility)
-  p) Same thing, but for a whole playlist / album
-  c) Retry the last URL with browser cookies (fixes most 403s)
-  l) List available formats for a URL
-  u) Update yt-dlp
-  d) Doctor - check yt-dlp / ffmpeg / deno
-  q) Quit
-Choice [1-5]: 5
-```
-
-What it does that a plain `yt-dlp` call does not:
-
-* **Checks your setup first** — yt-dlp age, ffmpeg, JavaScript runtime — and
-  offers to update a stale yt-dlp before it costs you a failed download.
-* **Enables node/bun as JS runtimes.** yt-dlp only enables deno on its own, so
-  if you have node it still reports `JS runtimes: none` and quietly drops to a
-  single player client.
-* **Retries on its own.** If YouTube answers 403/429, it walks a ladder —
-  defaults → skip `android_vr` + add `web_safari` → TV clients → IPv4 — and
-  says what each attempt is doing.
-* **Clean files.** Title-only names (safe on Windows too), embedded metadata
-  and cover art, saved to `~/Downloads`, and a download archive so re-running a
-  playlist never fetches the same track twice.
-* **Plain-English errors.** "YouTube refused the stream URL (403). Cause is
-  almost always an outdated yt-dlp - update it first, then retry."
-
-Useful one-liners:
+The helper can also be used non-interactively:
 
 ```bash
-python3 scripts/ytgrab.py --doctor                       # is my setup healthy?
-python3 scripts/ytgrab.py --update                       # update yt-dlp
-python3 scripts/ytgrab.py "URL" --format 5               # mp3, no menu
-python3 scripts/ytgrab.py "PLAYLIST" --format 4 --playlist   # whole album as m4a
-python3 scripts/ytgrab.py --list "URL"                   # what formats exist?
-python3 scripts/ytgrab.py "URL" --format 5 --cookies chrome  # the 403 last resort
+python3 scripts/ytgrab.py --doctor
+python3 scripts/ytgrab.py --update
+python3 scripts/ytgrab.py "URL" --format 5
+python3 scripts/ytgrab.py "PLAYLIST_URL" --format 4 --playlist
+python3 scripts/ytgrab.py --list "URL"
+python3 scripts/ytgrab.py "URL" --format 5 --cookies chrome
 ```
 
-Files: `scripts/ytgrab.py` (the tool), `scripts/ytgrab.bat` (Windows double-click),
-`scripts/ytgrab.sh` (Linux/macOS), `TROUBLESHOOTING.md` (every error, explained).
+The available format numbers are shown by the helper. In the current menu, format 5 selects MP3 and format 4 selects M4A.
 
-> Keep it personal: your own uploads, Creative-Commons material, offline
-> copies you are allowed to keep. Downloading other people's copyright material
-> breaks YouTube's terms and, depending on where you live, the law.
+The helper checks for yt-dlp, ffmpeg, and a JavaScript runtime; can update yt-dlp; retries selected YouTube errors with alternate player-client settings; and provides clearer diagnostic messages. Network conditions and upstream website changes can still prevent a download.
 
----
+## Install dependencies manually on Windows
 
----
+The steps below use PowerShell and File Explorer. Download executables only from their official project sources.
 
-## The manual way (how it all works underneath)
+1. Create a working folder, for example `C:\youtube-dl`.
+2. Download `yt-dlp.exe` from the [yt-dlp releases page](https://github.com/yt-dlp/yt-dlp/releases) and save it in that folder.
+3. Download an ffmpeg build from a trusted source. Extract `ffmpeg.exe` from its `bin` directory into the same folder, or add the directory containing ffmpeg to `PATH`.
+4. Open the working folder in File Explorer. Select the address bar, type `cmd`, and press Enter. This opens Command Prompt with the folder as the current directory.
 
-Since you are a beginner to this tool, I will give you the "Easiest Possible Method" to get it running on Windows without needing to be a coder.
+To extract audio as M4A, run:
 
-Step 1: Download the Files
-You need two things: the engine (yt-dlp) and the converter (ffmpeg).
-
-Create a Folder:
-
-Go to your Desktop or C: drive and create a new folder named youtube-dl.
-
-Download yt-dlp:
-
-Go to the official yt-dlp GitHub Releases page.
-
-Look under "Assets" and click on yt-dlp.exe to download it.
-
-Move this file into your youtube-dl folder.
-
-Download FFmpeg (Crucial):
-
-yt-dlp needs this to convert the video into a high-quality song file.
-
-Go to gyan.dev/ffmpeg/builds (this is the safe, standard place).
-
-Download the file named ffmpeg-git-essentials.7z (or .zip).
-
-Open that zip file. Go inside the bin folder.
-
-You will see ffmpeg.exe. Drag and drop ffmpeg.exe into your youtube-dl folder (right next to yt-dlp.exe).
-
-Checkpoint: Your folder youtube-dl should now have at least two files: yt-dlp.exe and ffmpeg.exe.
-
-Step 2: Open the "Command Center"
-We don't double-click yt-dlp.exe. We talk to it using a text window.
-
-Open your youtube-dl folder where the files are.
-
-Click inside the address bar at the top of the folder window (where it says "This PC > Desktop > youtube-dl").
-
-Erase everything there, type cmd, and hit Enter.
-
-A black window will pop up. This is your command center, and it is already looking at your folder.
-
-Step 3: The Magic Command (Copy & Paste)
-To download your favorite video as the highest quality song possible, type this command into the black window:
-
+```bat
 yt-dlp -x --audio-format m4a "PASTE_YOUR_LINK_HERE"
+```
 
-Breakdown of the command:
+`-x` extracts audio. `--audio-format m4a` requests M4A output and may convert the source. A conversion cannot improve the quality of the original stream; converting lossy audio can reduce quality.
 
-yt-dlp: Calls the program.
+To add metadata and embed an available thumbnail:
 
--x: Tells it "Extract audio only" (delete the video part).
+```bat
+yt-dlp -x --audio-format m4a --add-metadata --embed-thumbnail -o "%(title)s.%(ext)s" "PASTE_YOUR_LINK_HERE"
+```
 
---audio-format m4a: Tells it to keep the audio in M4A.
+The output template uses the media title as the filename. To choose a custom base name, replace the template, for example:
 
-Legend Tip: YouTube streams in M4A/AAC. Downloading in M4A means you get the exact original quality. Converting to MP3 technically lowers quality slightly, but if you absolutely need MP3, just change m4a to mp3 in the command.
+```bat
+yt-dlp -x --audio-format m4a -o "My Audio.%(ext)s" "PASTE_YOUR_LINK_HERE"
+```
 
-"LINK": Paste your YouTube link inside quotes.
+To download a playlist and prefix each file with its playlist position:
 
-Example: yt-dlp -x --audio-format m4a "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
-
-Hit Enter. You will see lines of text flying by. When it stops, the song file will appear in your folder.
-
-Troubleshooting
-"Command not found": You probably didn't open the cmd window inside the folder. Try Step 2 again.
-
-
-Here is the upgraded command that will:
-
-Remove the ID from the filename.
-
-Add the Cover Art (Thumbnail) to the file so it shows up on your phone.
-
-Add Metadata (Artist/Song info) so your car/phone display reads it correctly.
-
-Copy and paste this command:
-
-DOS :
-yt-dlp -x --audio-format m4a --add-metadata --embed-thumbnail -o "%(title)s.%(ext)s" https://youtu.be/WECKJ1VzCVA
-
-
-What's different in this command?
--o "%(title)s.%(ext)s": This tells the tool: "Name the file just the video title. Don't add the weird ID code at the end."
-
---embed-thumbnail: This grabs the picture from the YouTube video and "glues" it onto your song file as the album art.
-
---add-metadata: This writes the song details inside the file, so when you play it on your phone, it doesn't just say "Unknown Artist."
-
-Pro Tip for "Official" Music Videos
-Sometimes YouTube titles are messy, like "Linkin Park - Numb (Official Video)". You don't want (Official Video) showing up on your phone.
-
-You can actually rename the file before you download it by typing the name you want inside the quotes.
-
-Example: If you want the file to be named exactly "My Jam.m4a", you type:
-
-DOS:
-
-yt-dlp -x --audio-format m4a -o "My Jam.%(ext)s" https://youtu.be/WECKJ1VzCVA
-
-(Just replace "My Jam" with whatever name you want).
-
-"FFmpeg not found": Make sure ffmpeg.exe is sitting right next to yt-dlp.exe in the same folder.
-
-
-1. The Playlist Command
-You use the same command, but you paste a Playlist Link instead of a video link.
-
-However, for playlists, we usually want the files to stay in the correct order (1, 2, 3...). So we tweak the naming part slightly:
-
-DOS
+```bat
 yt-dlp -x --audio-format m4a --add-metadata --embed-thumbnail -o "%(playlist_index)s - %(title)s.%(ext)s" "PASTE_PLAYLIST_LINK_HERE"
-What changed?
+```
 
-%(playlist_index)s: This puts "01", "02", "03" at the start of the filename.
+To merge the best available video and audio into an MP4 container where compatible formats are available:
 
-Now your music player will play the album in the exact order you set it on YouTube, rather than shuffling it alphabetically.
+```bat
+yt-dlp -f "bv+ba/b" --merge-output-format mp4 --add-metadata --embed-thumbnail -o "%(title)s.%(ext)s" "PASTE_VIDEO_LINK_HERE"
+```
 
-2. Important Maintenance (The "Update" Command)
-YouTube changes their code constantly to break downloaders. If one day you type a command and get a weird "Error" or "Crash," it means your tool is outdated.
+`ffmpeg` must be available for extraction, conversion, or merging. Output container and codec compatibility depend on the source formats.
 
-You don't need to re-download anything. Just type this command to update it instantly:
+## Update yt-dlp
 
-DOS
+YouTube and other services change over time. Keep yt-dlp current when a site begins returning extraction or HTTP errors.
+
+For standalone builds, run:
+
+```bat
 yt-dlp -U
-(Note: Capital U). It will say "Updated to version [date]" and you are good to go again.
+```
 
-If yt-dlp was installed with pip, `-U` cannot update it and you will see the
-warning *"You installed yt-dlp with pip... Use that to update."* Then run:
+For pip installations, use:
 
-DOS
+```bat
 python -m pip install -U yt-dlp
-
-Check the result with `yt-dlp --version`. It prints a date, like `2026.08.19`;
-anything older than about 45 days is worth updating before you blame your link.
-`python3 scripts/ytgrab.py --update` tries both methods for you.
-
----
-
-## Getting `HTTP Error 403: Forbidden`? Read this first
-
-If your download dies with:
-
-```
-[youtube] XXXXXXXX: Downloading android vr player API JSON
-ERROR: unable to download video data: HTTP Error 403: Forbidden
 ```
 
-your link is fine — your **yt-dlp is too old**. YouTube started rejecting the
-`android_vr` player client that old builds use by default, and it was removed
-from the defaults in release `2026.08.19`. One command usually ends it:
+Then verify the installed version:
 
-```bash
-python -m pip install -U yt-dlp     # or: yt-dlp -U  for the standalone .exe
+```bat
+yt-dlp --version
 ```
 
-Everything else that can go wrong — cookies, player clients, ffmpeg, the
-JavaScript runtime, rate limits — is written up in
-**[TROUBLESHOOTING.md](TROUBLESHOOTING.md)**.
+If yt-dlp was installed by a package manager, update it with that package manager. If multiple copies are installed, check which executable is first on `PATH`.
+
+## HTTP 403 errors
+
+A 403 can result from an outdated yt-dlp version, a source-side restriction, a rate limit, a missing browser session, or a network/IP issue. Start by updating yt-dlp. For additional diagnosis and safe next steps, see [TROUBLESHOOTING.md](TROUBLESHOOTING.md).
+
+## Responsible use
+
+Use yt-dlp only for content you own or are authorized to download. Review the source website's terms and the laws applicable to you before downloading or retaining content.

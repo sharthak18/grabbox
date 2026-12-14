@@ -1,24 +1,26 @@
-# Docs
+# Documentation index
 
-| File | Read it when… |
+| Document | Purpose |
 |---|---|
-| [APP.md](APP.md) | you want the full install / run guide for every platform: desktop app, browser extension, Android, the Python core, LAN mode. |
-| [TROUBLESHOOTING.md](TROUBLESHOOTING.md) | a download fails. Every error explained in plain English, 403s first. |
-| [MANUAL.md](MANUAL.md) | you prefer a terminal: the `ytgrab.py` menu and the original step-by-step raw `yt-dlp` guide. |
-| [CHEATSHEET.md](CHEATSHEET.md) | you just want the copy-paste `yt-dlp` commands and the one-click `.bat` trick. |
-| [RESEARCH.md](RESEARCH.md) | you are curious why the app is built the way it is. |
+| [APP.md](APP.md) | Installation and usage instructions for desktop, browser extension, Android, and the Python server. |
+| [TROUBLESHOOTING.md](TROUBLESHOOTING.md) | Diagnosis and remedies for common download and Android startup errors. |
+| [MANUAL.md](MANUAL.md) | Command-line guide for `ytgrab.py` and `yt-dlp`. |
+| [CHEATSHEET.md](CHEATSHEET.md) | Common `yt-dlp` commands and Windows batch-file examples. |
+| [HORSE.md](HORSE.md) | Design and behavior of GrabBox's segmented download engine. |
+| [TORRENTS.md](TORRENTS.md) | Desktop torrent support, settings, and known limitations. |
+| [ANDROID_PLAY_STORE.md](ANDROID_PLAY_STORE.md) | Android Play Store readiness status and pre-release checklist. |
+| [RESEARCH.md](RESEARCH.md) | Product research, design references, and the status of the original roadmap. |
 
-## Repo layout
+## Repository layout
 
-```
-.github/workflows/   CI: release.yml publishes installers to GitHub Releases;
-                     desktop.yml / build.yml are per-push smoke builds
-android/             native Android app (Kotlin + Compose, yt-dlp engine bundled)
-desktop/             desktop app (Tauri v2 / Rust) - installers for Win / mac / Linux
-extension/           browser extension (Chrome / Edge / Brave / Firefox)
-grabbox/             the Python core: HTTP server + the shared web UI (grabbox/web)
-scripts/             run-from-source entry points: grabbox.* launchers, ytgrab.py menu
-packaging/           PyInstaller spec + its entry point (portable one-folder build)
-tools/               developer scripts: icon generators, version stamping, release notes
-docs/                this folder
+```text
+.github/workflows/   Continuous integration and release workflows
+android/             Native Android application (Kotlin and Jetpack Compose)
+desktop/             Tauri v2 desktop application (Rust)
+extension/           Browser extension for Chromium-based browsers and Firefox
+grabbox/             Python server and shared web interface
+scripts/             Source launchers and command-line tools
+packaging/           PyInstaller configuration for portable desktop builds
+tools/               Brand assets, version stamping, and release utilities
+docs/                Product and developer documentation
 ```

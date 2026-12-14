@@ -1,32 +1,35 @@
 # Android Play Store readiness
 
-Last audited: 2026-10-18. This is a readiness tracker, not a claim of Play approval.
+**Status:** preparation in progress; this document does not claim Play approval.
 
-## IDM comparison — what GrabBox means by “IDM-like”
+## Product scope and IDM comparison
 
-GrabBox has **not copied Internet Download Manager source code, assets, or UI**. The Android app is Kotlin/Jetpack Compose code written for GrabBox. IDM is a commercial product, not an implementation dependency. We independently implemented familiar download-manager behaviors (queue, pause/resume/cancel/retry, segmented direct-file downloads where servers support ranges, connection count, speed limit, notifications, and browser/share handoff). “IDM-style” in comments/docs means a product pattern, not code reuse or feature parity.
+GrabBox does not include Internet Download Manager source code, artwork, or interface assets. The Android application is implemented in Kotlin and Jetpack Compose. References to “IDM-style” behavior describe independently implemented product patterns, not code reuse or feature parity.
 
-GrabBox is not yet an IDM replacement. Notable differences/omissions include browser interception/extensions on Android, scheduled downloads, categories/queues/rules, clipboard monitoring, batch imports, per-download connection/rate controls, and robust device-wide failure/reboot recovery. Site extraction comes from bundled yt-dlp and is inherently subject to upstream/site changes. Desktop torrents are not in the Android app.
+The current Android app includes a download queue, pause/resume/cancel/retry controls, segmented direct-file downloads when the server supports byte ranges, connection and speed settings, notifications, and link sharing. It is not yet an IDM replacement. Notable gaps include scheduled downloads, categories and queue rules, clipboard monitoring, batch imports, per-download connection/rate controls, and robust recovery after device-level process termination or reboot. Site extraction relies on yt-dlp and may change as websites change. Torrent support is desktop-only.
 
 ## Current engineering status
 
-- Package ID: `app.grabbox`; min Android 7 / API 24.
-- `compileSdk` / `targetSdk` raised to 36 in this branch to meet the current phone/tablet Play target requirement.
-- CI now builds the existing debug APKs and a **separate unsigned release AAB** for review/testing. The AAB is not signed for Play upload; signing secrets must not be committed or placed in ordinary CI.
-- Current app still declares and requests `MANAGE_EXTERNAL_STORAGE`, and download code writes direct filesystem paths. This is a **Play Console policy risk and a release blocker**: a download manager is not automatically an allowed all-files-access use case. Before production submission, replace broad storage access with a privacy-preserving design (temporary app-private downloads plus MediaStore for the default Downloads destination, and SAF/document-tree output for a user-chosen folder), then remove the permission and test migration/resume/filename collisions and large files on devices. Do not assume Play will approve the current permission declaration.
-- Release version is not set to a Play-ready version and current GitHub release workflow still produces debug-signed per-ABI APKs, not a signed Play release. The account owner must configure Play App Signing/upload key in Play Console; never put the private key in Git.
+- Application ID: `app.grabbox`; minimum supported version: Android 7.0 (API 24).
+- The current Play submission target is API 36. The working branch raises `compileSdk` and `targetSdk` to 36.
+- CI builds the existing debug APKs and a separate, unsigned release Android App Bundle (AAB). The AAB is a build artifact, not a Play-upload-ready package. Do not commit signing keys or expose them to ordinary CI jobs.
+- The app still requests `MANAGE_EXTERNAL_STORAGE` and writes to direct filesystem paths. This is a significant Play policy risk and a release blocker: a download manager is not automatically an eligible use case for broad file access. The storage implementation must be redesigned around app-private staging, MediaStore for public Downloads output, and the Storage Access Framework for user-selected folders. Then remove broad storage access and test pause/resume, filename conflicts, large files, and permission revocation. Do not assume Play will approve the current declaration.
+- The GitHub release workflow still produces debug-signed per-ABI APKs rather than a signed Play release. The account owner must configure Play App Signing and an upload key in Play Console. Private key material must remain outside source control.
 
 ## Pre-production checklist
 
-- [ ] Migrate storage to MediaStore + SAF, remove `MANAGE_EXTERNAL_STORAGE` and legacy storage permissions where no longer required; request only justified permissions.
-- [ ] Test Android 7 through current Android, including API 29, 30+, API 33 notification denial, API 34+ foreground-service behavior, API 36, tablets/foldables, no-space, removable storage, revoking folder access, process death/reboot, pause/resume, and large files.
-- [ ] Use a user-initiated data-transfer/background execution approach compliant with current Android foreground-service limits; validate downloads when app is backgrounded and after system termination.
-- [ ] Build a signed upload artifact using the account owner's upload key and enroll in Play App Signing. Keep key material out of source control and non-secret CI.
-- [ ] Audit all third-party SDK/library licenses, yt-dlp/ffmpeg notices, export/compliance declarations, content/site terms, and source notices.
-- [ ] Write and host a real privacy policy matching observed behavior; complete Data safety, app access, ads, target audience, content rating, and data collection declarations truthfully.
-- [ ] Prepare store listing (name, short/full description, phone screenshots, high-res icon, feature graphic, support contact, privacy-policy URL); verify every claim in the screenshots and copy.
-- [ ] Run internal testing on real devices and inspect Play pre-launch reports, crashes/ANRs, accessibility, and performance. If the developer account is a newly created personal account, confirm whether its closed-testing gate applies; eligible accounts currently need 12 opted-in testers for 14 continuous days before requesting production access.
-- [ ] Only after all of the above and the user's explicit go-ahead: submit a closed test, then production. CI success is not runtime QA or Play approval.
+- [ ] Migrate storage to MediaStore and the Storage Access Framework; remove `MANAGE_EXTERNAL_STORAGE` and legacy permissions that are no longer needed.
+- [ ] Test Android 7 through the latest supported release, including API 29, API 30+, API 33 notification denial, API 34+ foreground-service behavior, and API 36. Cover tablets and foldables, low storage, removable storage, revoked folder access, process death, reboot, pause/resume, and large files.
+- [ ] Confirm that long-running downloads use a background execution mechanism permitted by current Android requirements. Test with the app backgrounded and after system termination.
+- [ ] Build a signed upload artifact using the account owner's upload key and enroll in Play App Signing. Keep key material out of Git and non-secret CI.
+- [ ] Review third-party licenses and notices, yt-dlp and ffmpeg distribution terms, export/compliance declarations, and relevant site terms.
+- [ ] Publish a privacy policy that reflects the app's actual behavior. Complete the Data safety, app access, advertising, target-audience, content-rating, and data-handling declarations accurately.
+- [ ] Prepare the store listing: app name, descriptions, screenshots, high-resolution icon, feature graphic, support contact, and privacy-policy URL. Ensure all claims match the released build.
+- [ ] Test on physical devices and review Play pre-launch reports, crashes, ANRs, accessibility, and performance.
+- [ ] Check whether the developer account is subject to Google's new-personal-account testing gate. If it applies, the current requirement is 12 opted-in testers for 14 consecutive days before applying for production access.
+- [ ] Submit to testing and production only after the preceding items are complete and the account owner approves the release.
+
+CI compilation does not replace runtime testing or guarantee Play approval.
 
 ## Official references
 
@@ -34,4 +37,4 @@ GrabBox is not yet an IDM replacement. Notable differences/omissions include bro
 - [Google Play all-files-access policy](https://support.google.com/googleplay/android-developer/answer/10467955)
 - [Android storage access guidance](https://developer.android.com/training/data-storage)
 - [Play App Signing](https://developer.android.com/studio/publish/app-signing)
-- [New personal-account testing requirements](https://support.google.com/googleplay/android-developer/answer/14151465)
+- [Testing requirements for new personal accounts](https://support.google.com/googleplay/android-developer/answer/14151465)
