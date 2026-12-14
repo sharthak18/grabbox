@@ -52,7 +52,7 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v6
         with:
-          gradle-version: "8.7"
+          gradle-version: "8.11.1"
 
       # Native app (Jetpack Compose + bundled yt-dlp engine). One APK per ABI
       # keeps each download small; pick arm64-v8a unless the phone is very old.
@@ -129,8 +129,21 @@ jobs:
           done
           echo "all APKs carry a compressed, extractable engine"
 
+      # This unsigned Android App Bundle is a Play Console build artifact,
+      # not a distributable APK. Play App Signing/upload-key setup is an
+      # account-owner step; CI must not have access to private signing keys.
+      - name: Build Play Store App Bundle
+        working-directory: android
+        run: gradle bundleRelease --no-daemon --stacktrace
+
       - uses: actions/upload-artifact@v7
         with:
           name: GrabBox-Android
           path: android/app/build/outputs/apk/**/*.apk
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: GrabBox-Android-Play-AAB-unsigned
+          path: android/app/build/outputs/bundle/release/*.aab
+          if-no-files-found: error
 

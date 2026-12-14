@@ -1,7 +1,7 @@
 // GrabBox Android — project level build config.
-// Module builds the native Compose app; CI drives `assembleRelease`.
+// CI builds per-ABI APKs plus an unsigned Play App Bundle for validation.
 plugins {
-    id("com.android.application") version "8.5.2" apply false
+    id("com.android.application") version "8.10.1" apply false
     id("org.jetbrains.kotlin.android") version "2.0.20" apply false
     id("org.jetbrains.kotlin.plugin.compose") version "2.0.20" apply false
 }
