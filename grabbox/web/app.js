@@ -205,7 +205,12 @@ function httpDriver() {
     getConfig: () => get("/api/config"),
     setConfig: (cfg) => post("/api/config", cfg),
     clipboard: () => get("/api/clipboard"),
+    openExtensionPage: () => post("/api/extension-page"),
     updateYtdlp: () => post("/api/update-ytdlp"),
+    torrentInspect: (magnet) => post("/api/torrent/inspect", { magnet }),
+    torrentInspectFile: (data_b64) => post("/api/torrent/inspect", { data_b64 }),
+    torrentSelect: (id, files) => post("/api/torrent/select", { id, files }),
+    torrentDiscard: (id) => post("/api/torrent/discard", { id }),
     pickFolder: null,               // browsers cannot pick folders
     openExtensionFolder: null,
     torrentAdd: null,               // torrents are desktop-only for now
@@ -239,6 +244,7 @@ function tauriDriver() {
     updateYtdlp: () => invoke("grabbox_update_ytdlp"),
     pickFolder: () => invoke("grabbox_pick_folder"),
     openExtensionFolder: () => invoke("grabbox_open_extension_folder"),
+    openExtensionPage: () => invoke("grabbox_open_extension_page"),
     torrentAdd: (magnet) => invoke("grabbox_torrent_add", { magnet }),
     torrentAddFile: (data_b64) => invoke("grabbox_torrent_add_file", { data_b64 }),
     torrentInspect: (magnet) => invoke("grabbox_torrent_inspect", { magnet }),
@@ -923,6 +929,183 @@ function openExtensionGuide() {
   openDlg("extDlg");
 }
 
+/* ------------------------------------------------------ onboarding tour -- */
+
+/* The tour is the first-run story: what GrabBox is, then the one thing
+   that makes it feel like a download manager — the browser extension.
+   The extension step is the "guided redirect": it sends the user to the
+   browser's own extension page, where the only thing left to do is pick
+   the extension folder. */
+
+const TOUR_KEY = "grabbox:tour-done";
+
+const TOUR_STEPS = [
+  {
+    id: "welcome",
+    title: "Welcome to GrabBox",
+    icon: "i-download",
+    text: `GrabBox downloads <b>anything</b> — video, audio, torrents, apps,
+      documents, images — from any link, on every platform.`,
+    steps: [],
+  },
+  {
+    id: "paste",
+    title: "Drop a link, get a file",
+    icon: "i-link",
+    text: `Paste any link above, or drop one on the window. GrabBox works out
+      what it is, shows you every quality it can fetch, and gets on with it.`,
+    steps: [`Paste a link and press <code>Enter</code>.`,
+            `Pick a format and size — GrabBox starts downloading.`],
+  },
+  {
+    id: "extension",
+    title: "Grab from any page",
+    icon: "i-puzzle",
+    text: `Add the browser extension and every page gets a <b>faded</b> download
+      icon. Hover anything grabbable and it lights up. One click opens the
+      format list — no more copying links.`,
+    steps: [],
+    cta: "Open the extension page",
+  },
+  {
+    id: "ready",
+    title: "That is the whole thing",
+    icon: "i-check",
+    text: `Downloads live in your queue: pause, resume, and pick up where you
+      left off after a restart. Torrents work here too.`,
+    steps: [],
+    cta: "Start downloading",
+  },
+];
+
+let tourIndex = 0;
+
+/* True while the extension page is still being opened. The answer can
+   take a second to come back, and by then the user may have finished
+   the tour - in which case the guide must not appear on top of it. */
+let tourRedirectPending = false;
+
+function tourDone() {
+  try { localStorage.setItem(TOUR_KEY, "1"); } catch (e) {}
+}
+
+function tourSeen() {
+  try { return localStorage.getItem(TOUR_KEY) === "1"; } catch (e) { return false; }
+}
+
+/* Draw the current step into the dialog. */
+function renderTour() {
+  const s = TOUR_STEPS[tourIndex];
+  if (!s) return;
+  $("#tourTitle").textContent = s.title;
+  $("#tourArt").innerHTML =
+    `<svg><use href="#${s.icon}"/></svg>` +
+    (s.id === "extension" ? `<span class="art-sub">faded until it has something to grab</span>` : "");
+  $("#tourText").innerHTML = s.text;
+  $("#tourSteps").innerHTML = (s.steps || []).map((x) => `<li>${x}</li>`).join("");
+
+  const dots = $("#tourDots");
+  dots.innerHTML = TOUR_STEPS.map((_, i) =>
+    `<i class="${i === tourIndex ? "on" : ""}"></i>`).join("");
+
+  $("#tourBack").classList.toggle("hidden", tourIndex === 0);
+
+  const next = $("#tourNext");
+  const last = tourIndex === TOUR_STEPS.length - 1;
+  if (last) {
+    next.textContent = "Done";
+  } else if (s.cta) {
+    next.textContent = s.cta;
+  } else {
+    next.textContent = "Next";
+  }
+}
+
+function openTour() {
+  tourIndex = 0;
+  tourRedirectPending = false;
+  renderTour();
+  openDlg("tourDlg");
+}
+
+function closeTour() {
+  closeDlg("tourDlg");
+  tourDone();
+  // A redirect that is still in flight must not put the guide on top
+  // of a tour the user has already finished.
+  tourRedirectPending = false;
+}
+
+/* The "guided redirect": send the user to the browser's extension page.
+   On the desktop app we know which browser and which page; on the plain
+   web build we fall back to the guide, which explains both.
+
+   The browser launch is slow - it can take a second or more before the
+   page opens - so the caller is not made to wait for it. */
+function tourExtensionRedirect() {
+  // Remember that the redirect is still pending. By the time the answer
+  // comes back the user may have finished the tour, and the guide must
+  // not appear in front of them then.
+  tourRedirectPending = true;
+
+  if (!driver.openExtensionPage) {
+    tourExtensionGuide();
+    return;
+  }
+  Promise.resolve()
+    .then(() => driver.openExtensionPage())
+    .then((r) => {
+      if (r && r.ok) {
+        tourRedirectPending = false;
+        toast("Opening your browser's extension page");
+        return;
+      }
+      tourExtensionGuide();
+    })
+    .catch(() => {
+      // The shell could not even be asked. Fall back to the guide.
+      tourExtensionGuide();
+    });
+}
+
+/* Show the step-by-step guide, which works in any browser.
+
+   The guide is a whole dialog of its own, so the tour steps aside for
+   it rather than sitting behind it. The tour is over either way - the
+   guide says the same thing the last step does.
+
+   It is skipped when the redirect is no longer pending, which means
+   the user has already finished the tour. */
+function tourExtensionGuide() {
+  if (!tourRedirectPending) return;
+  closeTour();
+  openExtensionGuide();
+}
+
+function tourNext() {
+  const s = TOUR_STEPS[tourIndex];
+  if (tourIndex === TOUR_STEPS.length - 1) {
+    closeTour();
+    return;
+  }
+  // The extension step's button does two things: it sends the user to
+  // the browser's extension page, and it moves the tour on. The page
+  // opens in the background, so the story keeps going while they are
+  // away loading the extension.
+  if (s && s.cta) {
+    tourExtensionRedirect();
+  }
+  tourIndex += 1;
+  renderTour();
+}
+
+function tourBack() {
+  if (tourIndex > 0) {
+    tourIndex -= 1;
+    renderTour();
+  }
+}
+
 /* ----------------------------------------------------------- clipboard -- */
 
 async function pollClipboard() {
@@ -1122,6 +1305,11 @@ document.addEventListener("DOMContentLoaded", () => {
     loadHealth();
   });
   on($("#extOpenFolder"), "click", () => driver.openExtensionFolder && driver.openExtensionFolder());
+
+  // onboarding tour
+  on($("#tourNext"), "click", tourNext);
+  on($("#tourBack"), "click", tourBack);
+  on($("#tourSkip"), "click", closeTour);
   on($("#sBrowse"), "click", async () => {
     if (!driver.pickFolder) return;
     try {
@@ -1184,5 +1372,12 @@ document.addEventListener("DOMContentLoaded", () => {
     driver.onGrabUrl((u) => {
       if (u && typeof u === "string") { $("#url").value = u; analyze(u); }
     });
+  }
+
+  // First run: show the onboarding tour. It waits a beat so the window
+  // has settled before the dialog pops over the top of it. A link handed
+  // in by the extension skips the tour — the user already has a task.
+  if (!tourSeen() && !urlParam) {
+    setTimeout(() => { if (!$("#tourDlg").classList.contains("hidden")) return; openTour(); }, 420);
   }
 });

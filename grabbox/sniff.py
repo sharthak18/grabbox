@@ -15,6 +15,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+from . import spec
+
 USER_AGENT = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
               "(KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36")
 
@@ -72,7 +74,7 @@ def ext_of(name):
 
 def kind_of(filename=None, content_type=None):
     """Classify by extension first (it is more reliable than Content-Type)."""
-    kind = EXT_KIND.get(ext_of(filename))
+    kind = spec.kind_for_extension(ext_of(filename))
     if kind:
         return kind
     ct = (content_type or "").split(";")[0].strip().lower()
@@ -81,7 +83,10 @@ def kind_of(filename=None, content_type=None):
     if ct in TYPE_PREFIX_KIND:
         return TYPE_PREFIX_KIND[ct] or "other"
     for prefix, kind in (("video/", "video"), ("audio/", "audio"),
-                         ("image/", "image"), ("text/", "document")):
+                         ("image/", "image"), ("text/", "document"),
+                         ("application/pdf", "document"),
+                         ("application/epub", "document"),
+                         ("application/vnd.ms-", "document")):
         if ct.startswith(prefix):
             return kind
     return "other"
@@ -141,6 +146,7 @@ def probe(url, timeout=15):
     """
     out = {"ok": False, "url": url, "final_url": url, "status": None,
            "kind": "other", "filename": None, "size": None, "content_type": None,
+           "supports_range": False, "etag": None, "last_modified": None,
            "error": None}
     headers = None
     last_err = None
@@ -192,13 +198,21 @@ def probe(url, timeout=15):
             except ValueError:
                 size = None
     out["size"] = size
+    # A 206 answer proves the server honours byte ranges; that is what the
+    # segmented downloader needs to know before it starts splitting a file.
+    out["supports_range"] = (out["status"] == 206) or bool(crange)
+    # Validators let a resume refuse to glue two different versions of a
+    # file together. ETag is stronger than Last-Modified, so keep both and
+    # prefer the ETag when we have one.
+    out["etag"] = headers.get("ETag")
+    out["last_modified"] = headers.get("Last-Modified")
     out["ok"] = out["status"] is not None and out["status"] < 400
     return out
 
 
 def looks_like_page(url):
     """True when the URL is probably a web page rather than a file."""
-    if re.search(r"\.(%s)(\?|#|$)" % "|".join(EXT_KIND), url, re.I):
+    if re.search(r"\.(%s)(\?|#|$)" % "|".join(spec.EXT_KINDS), url, re.I):
         return False
     host = urllib.parse.urlparse(url).netloc.lower()
     return not host.startswith(("cdn.", "dl.", "download.", "files."))

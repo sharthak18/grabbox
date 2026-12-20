@@ -180,6 +180,19 @@ object Horse {
         }
     }
 
+    /**
+     * The network rule, checked in the middle of a transfer.
+     *
+     * A "Wi-Fi only" download that is running when the phone leaves Wi-Fi
+     * should wait, not fail. The bytes already on disk stay valid, so the
+     * download picks up where it left off when the network comes back.
+     */
+    private fun checkNetwork(canUseNetwork: (() -> Boolean)?) {
+        if (canUseNetwork != null && !canUseNetwork()) {
+            throw HorsePaused()
+        }
+    }
+
     private fun open(url: String, range: Pair<Long, Long>?): HttpURLConnection {
         val conn = URL(url).openConnection() as HttpURLConnection
         conn.connectTimeout = TIMEOUT_MS
@@ -347,8 +360,14 @@ object Horse {
         rateLimitBps: Long = 0,
         shouldStop: (() -> String?)? = null,
         progress: ((Long, Long?, Double) -> Unit)? = null,
+        canUseNetwork: (() -> Boolean)? = null,
     ): File {
         val conns = connections.coerceIn(1, 16)
+        // The network rule is checked before anything is requested, so a
+        // "Wi-Fi only" download waits rather than failing on cellular.
+        if (canUseNetwork != null && !canUseNetwork()) {
+            throw HorsePaused()
+        }
         val info = probeRanges(url)
         if (info.status >= 400) throw HorseError("HTTP ${info.status}")
         // Segments fetch the URL the probe landed on (redirects resolved
@@ -373,7 +392,7 @@ object Horse {
                 try {
                     return downloadSegmented(
                         current, dest, work, stateFile, saved, info, size, conns,
-                        rateLimitBps, shouldStop, progress,
+                        rateLimitBps, shouldStop, progress, canUseNetwork,
                     )
                 } catch (e: RangeIgnored) {
                     saved = null // ranged claims were a lie; start the stream clean
@@ -391,6 +410,7 @@ object Horse {
         }
         return downloadSingle(
             current, dest, work, stateFile, saved, info, rateLimitBps, shouldStop, progress,
+            canUseNetwork,
         )
     }
 
@@ -445,6 +465,7 @@ object Horse {
         val prog: Progress,
         val limiter: RateLimiter,
         val shouldStop: (() -> String?)?,
+        val canUseNetwork: (() -> Boolean)?,
     ) {
         val lock = Any()
         val speeds = mutableMapOf<Int, Double>()          // worker -> EMA bytes/sec
@@ -562,6 +583,7 @@ object Horse {
         rateLimitBps: Long,
         shouldStop: (() -> String?)?,
         progress: ((Long, Long?, Double) -> Unit)?,
+        canUseNetwork: (() -> Boolean)? = null,
     ): File {
         val segments = mutableListOf<Segment>()
         if (saved != null) {
@@ -588,6 +610,7 @@ object Horse {
             prog = Progress(size, segments.sumOf { it.done() }, progress),
             limiter = RateLimiter(rateLimitBps),
             shouldStop = shouldStop,
+            canUseNetwork = canUseNetwork,
         )
         sh.cap = max(1, connections)
         sh.prog.push(force = true)
@@ -718,6 +741,7 @@ object Horse {
                 var lastAdvance = nowSec()
                 while (true) {
                     checkStop(sh.shouldStop)
+                    checkNetwork(sh.canUseNetwork)
                     val (pos, end) = synchronized(sh.lock) { seg.pos to seg.end }
                     if (pos >= end) return
                     val want = min(CHUNK.toLong(), end - pos).toInt()
@@ -768,6 +792,7 @@ object Horse {
         rateLimitBps: Long,
         shouldStop: (() -> String?)?,
         progress: ((Long, Long?, Double) -> Unit)?,
+        canUseNetwork: (() -> Boolean)? = null,
     ): File {
         val size = info.size
         // Single-stream state is one segment starting at 0, so its `done`
@@ -799,6 +824,7 @@ object Horse {
                 val buf = ByteArray(CHUNK)
                 while (true) {
                     checkStop(shouldStop)
+                    checkNetwork(canUseNetwork)
                     val n = stream.read(buf)
                     if (n < 0) break
                     if (n == 0) continue

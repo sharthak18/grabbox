@@ -28,3 +28,13 @@ Thumbs.db
 # Local Python environments
 .venv/
 venv/
+
+# Scratch files the tools write while they work
+.test_summary.txt
+.writetest*.txt
+.research_report*.txt
+.research_trees.txt
+.research_src/
+.probe_raw.md
+.*.txt
+.shots/

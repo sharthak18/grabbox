@@ -718,6 +718,75 @@ svg { width: 22px; height: 22px; fill: currentColor; }
 .steps code { background: var(--sc-surface-highest); padding: 1px 6px; border-radius: 6px; font-size: 11px; }
 .dlg-foot { display: flex; justify-content: flex-end; gap: 10px; margin-top: 14px; }
 
+/* ============================================================= tour ==== */
+
+.tour-dlg { width: min(560px, calc(100vw - 40px)); padding: 20px 22px 18px; }
+
+.tour-body { display: flex; flex-direction: column; gap: 14px; }
+
+.tour-art {
+  display: grid;
+  place-items: center;
+  min-height: 128px;
+  border-radius: var(--r-lg);
+  background:
+    radial-gradient(420px 200px at 50% -60px, color-mix(in srgb, var(--sc-primary) 30%, transparent), transparent 70%),
+    var(--sc-surface-high);
+  border: 1px solid var(--sc-outline-variant);
+  overflow: hidden;
+  position: relative;
+}
+.tour-art svg { width: 62px; height: 62px; color: var(--sc-primary); }
+.tour-art .art-sub {
+  position: absolute;
+  left: 0; right: 0; bottom: 10px;
+  text-align: center;
+  font-size: 11px;
+  color: var(--sc-on-surface-variant);
+}
+
+/* A little drifting bubble behind the icon, so the step feels alive. */
+.tour-art::after {
+  content: "";
+  position: absolute;
+  width: 96px; height: 96px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--sc-primary) 14%, transparent);
+  filter: blur(6px);
+  animation: tourPulse 2.6s var(--ease) infinite;
+}
+@keyframes tourPulse {
+  0%, 100% { transform: scale(.82); opacity: .55; }
+  50% { transform: scale(1.12); opacity: .95; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tour-art::after { animation: none; }
+}
+
+.tour-text { margin: 0; font-size: 13.5px; line-height: 1.6; color: var(--sc-on-surface); }
+.tour-text b { color: var(--sc-primary); }
+.tour-text code {
+  background: var(--sc-surface-highest);
+  padding: 1px 6px;
+  border-radius: 6px;
+  font-size: 11.5px;
+}
+
+.tour-steps { margin: 0; padding-left: 20px; font-size: 12.5px; line-height: 1.7; color: var(--sc-on-surface-variant); }
+.tour-steps:empty { display: none; }
+.tour-steps code { background: var(--sc-surface-highest); padding: 1px 6px; border-radius: 6px; font-size: 11px; }
+
+.tour-dots { display: flex; gap: 6px; align-items: center; margin-right: auto; }
+.tour-dots i {
+  width: 7px; height: 7px;
+  border-radius: 50%;
+  background: var(--sc-outline-variant);
+  transition: background .18s, transform .18s;
+}
+.tour-dots i.on { background: var(--sc-primary); transform: scale(1.25); }
+
+#tourNext { min-width: 108px; }
+
 /* ============================================================ misc ==== */
 
 .toast {

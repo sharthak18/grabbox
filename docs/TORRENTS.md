@@ -1,6 +1,6 @@
 # Torrent support
 
-GrabBox Desktop accepts magnet links and `.torrent` files and presents torrent jobs in the shared download queue. Torrent support is desktop-only.
+GrabBox Desktop accepts magnet links and `.torrent` files and presents torrent jobs in the shared download queue. The Python server shares the same inspection API, so the browser UI can show a torrent's file list there too.
 
 ## Supported behavior
 
@@ -13,10 +13,12 @@ GrabBox Desktop accepts magnet links and `.torrent` files and presents torrent j
 - **Per-file progress:** Multi-file torrents expose a file list with each file's size and bytes received.
 - **Cancel and cleanup:** Cancel pauses a torrent and marks its queue row. “Clear finished” removes completed or canceled rows from the queue; it does not delete downloaded files.
 - **Networking:** DHT is enabled when the torrent session starts. The engine uses an ephemeral TCP listening port; UPnP is not enabled by default.
+- **Python server:** `grabbox/engine/torrent.py` reads `.torrent` files (bencode and the info dictionary) in pure Python and resolves magnets through the metadata extension over HTTP. It serves the same `inspect` / `select` / `discard` shape the web UI expects, so the browser build can show the file picker. The actual transfer is delegated to an external client — `aria2c`, `transmission-cli` or `qbittorrent` — when one is on the path.
 
 ## Not currently supported
 
-- The Python server, browser-based build, and Android application do not include a torrent engine. Their interfaces indicate that torrents require the desktop app.
+- The Android application has no torrent engine. Its interfaces indicate that torrents require the desktop app.
+- The Python server's torrent transfer needs an external BitTorrent client to be installed. Without one, inspection still works (the file list is shown) and starting a transfer reports that honestly rather than failing silently.
 - Bandwidth limits are session-wide; per-torrent limits and per-torrent ratio/seed controls are not available.
 - RSS-based torrent automation and debrid-service integration are not implemented.
 - rqbit uses sequential download behavior by default; GrabBox does not expose a separate sequential-mode switch.

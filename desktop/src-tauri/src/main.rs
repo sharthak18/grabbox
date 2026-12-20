@@ -13,12 +13,23 @@ mod horse;
 mod jobs;
 mod torrent;
 
+/// The shared core engine: the parts that are implemented identically
+/// in Python (`grabbox/engine/`) and Kotlin (`work/engine/`).
+///
+/// The transfer loop itself still lives in `horse.rs`; this module
+/// holds the pieces that engine grew out of - segment math and file
+/// categories - so the three implementations can be checked against
+/// each other.
+pub mod core;
+
 use config::Config;
 use engine::Engine;
 use jobs::Manager;
 use serde_json::{json, Value};
+use std::fs;
 use std::sync::{Arc, Mutex};
 use tauri::{Emitter, Manager as _};
+use tauri_plugin_opener::OpenerExt;
 
 pub struct AppState {
     engine: Engine,
@@ -356,6 +367,177 @@ fn grabbox_open_extension_folder(state: tauri::State<'_, AppState>) -> Result<Va
     Ok(json!({ "ok": fsys::open_extension_folder(&state.app) }))
 }
 
+/// Open the browser's extension page, so the onboarding tour can send
+/// the user straight to where they load the extension.
+///
+/// Each browser keeps its extensions on its own page, and the page
+/// differs between Chromium browsers and Firefox. We guess from the
+/// browser the user actually has; the UI also offers a button that
+/// opens the extension folder as a fallback, which always works.
+#[tauri::command]
+async fn grabbox_open_extension_page(state: tauri::State<'_, AppState>) -> Result<Value, String> {
+    let app = state.app.clone();
+    // Finding the browser asks the system a question, which can take a
+    // moment. We do it off the UI thread so the window never stutters.
+    let url = tauri::async_runtime::spawn_blocking(move || extension_page_for(&app))
+        .await
+        .map_err(|e| e.to_string())?;
+    let opened = open_extension_url(&state.app, &url);
+    Ok(json!({ "ok": opened, "url": url }))
+}
+
+/// Hand a URL to the browser.
+///
+/// The opener plugin only lets through the schemes it knows, and the
+/// pages we want here (`chrome://extensions`,
+/// `about:debugging#/runtime/this-firefox`) are not among them. So we
+/// ask the plugin first and, when it refuses, give the URL to the
+/// operating system, which always knows how to open it.
+fn open_extension_url(app: &tauri::AppHandle, url: &str) -> bool {
+    if app
+        .opener()
+        .open_url(url.to_string(), None::<&str>)
+        .map(|_| true)
+        .unwrap_or(false)
+    {
+        return true;
+    }
+    open_with_system(url)
+}
+
+/// Give a URL to the desktop's default handler.
+///
+/// On Linux and BSD this is `xdg-open`; on macOS it is `open`; on
+/// Windows it is `rundll32 url.dll,FileProtocolHandler`.
+///
+/// The Windows path deliberately avoids `cmd`. `cmd /C` parses whatever
+/// follows as a command line, so a URL that contains `&`, `|` or `%`
+/// would be broken apart or expanded - and a quote that arrives in its
+/// own argument stays a literal character, so quoting it does not
+/// help either. `rundll32` is handed the URL as one plain argument and
+/// passes it to the same default handler the shell would have used.
+fn open_with_system(url: &str) -> bool {
+    if cfg!(target_os = "windows") {
+        return std::process::Command::new("rundll32.exe")
+            .args(["url.dll,FileProtocolHandler", url])
+            .spawn()
+            .map(|_| true)
+            .unwrap_or(false);
+    }
+    let program = if cfg!(target_os = "macos") { "open" } else { "xdg-open" };
+    std::process::Command::new(program)
+        .arg(url)
+        .spawn()
+        .map(|_| true)
+        .unwrap_or(false)
+}
+
+/// The extension page of the browser GrabBox is running in.
+///
+/// Tauri does not tell us which browser that is, so this looks at the
+/// default browser's name in the system's browser list. When it cannot
+/// tell, the Chromium page is the better guess: it is what most
+/// people have, and the Firefox page is one click away in the tour.
+fn extension_page_for(app: &tauri::AppHandle) -> String {
+    let name = default_browser_name(app).unwrap_or_default();
+    let lower = name.to_lowercase();
+    if lower.contains("firefox") {
+        "about:debugging#/runtime/this-firefox".to_string()
+    } else {
+        "chrome://extensions".to_string()
+    }
+}
+
+/// The name of the system's default browser, if we can find it.
+///
+/// Each OS records the default browser in its own place. We read the
+/// usual spots and look for a browser we recognise. When we cannot
+/// tell, the caller falls back to the Chromium page.
+fn default_browser_name(_app: &tauri::AppHandle) -> Option<String> {
+    // Windows: the shell writes the chosen browser's ProgID under
+    // "UserChoice". The ProgID names the browser ("FirefoxURL-...",
+    // "MSEdgeHTM", "ChromeHTML"), which is all we need.
+    if cfg!(target_os = "windows") {
+        if let Some(name) = windows_default_browser() {
+            return Some(name);
+        }
+    }
+
+    let home = std::env::var("HOME")
+        .or_else(|_| std::env::var("USERPROFILE"))
+        .ok()?;
+
+    // Linux and BSD: the desktop entry's "browser" preference.
+    let mimeapps = std::path::Path::new(&home).join(".config/mimeapps.list");
+    if let Ok(text) = fs::read_to_string(&mimeapps) {
+        for line in text.lines() {
+            if !line.starts_with("x-scheme-handler/http") {
+                continue;
+            }
+            if let Some(name) = line.split(';').next() {
+                let name = name.trim();
+                if name.contains("firefox") {
+                    return Some("firefox".to_string());
+                }
+                if name.contains("chrom") || name.contains("edge") {
+                    return Some(name.to_string());
+                }
+            }
+        }
+    }
+
+    // macOS: the default handler for web URLs.
+    let plist = std::path::Path::new(&home).join(
+        "Library/Preferences/com.apple.LaunchServices/com.apple.launchservices.secure.plist",
+    );
+    if let Ok(bytes) = fs::read(&plist) {
+        let text = String::from_utf8_lossy(&bytes).to_lowercase();
+        if text.contains("firefox") {
+            return Some("firefox".to_string());
+        }
+    }
+
+    None
+}
+
+/// The default browser on Windows, read from the shell's own setting.
+///
+/// The shell keeps the choice under
+/// "UserChoice\\UrlAssociations\\http" as a ProgID. We read it with
+/// `reg query`, which is present on every Windows install, so the
+/// desktop build does not need a registry crate.
+#[cfg(target_os = "windows")]
+fn windows_default_browser() -> Option<String> {
+    let key = r"HKCU\Software\Microsoft\Windows\Shell\Associations\UrlAssociations\http\UserChoice";
+    let out = std::process::Command::new("reg")
+        .args(["query", key, "/v", "ProgId"])
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let text = String::from_utf8_lossy(&out.stdout).to_lowercase();
+    if text.contains("firefox") {
+        return Some("firefox".to_string());
+    }
+    if text.contains("msedge") || text.contains("edge") {
+        return Some("edge".to_string());
+    }
+    if text.contains("brave") {
+        return Some("brave".to_string());
+    }
+    if text.contains("chrome") {
+        return Some("chrome".to_string());
+    }
+    None
+}
+
+/// Not Windows: there is no registry to read.
+#[cfg(not(target_os = "windows"))]
+fn windows_default_browser() -> Option<String> {
+    None
+}
+
 /// The UI polls this once at startup (and listens for `grab-url` events after).
 #[tauri::command]
 fn grabbox_take_pending_url(state: tauri::State<'_, AppState>) -> Result<Value, String> {
@@ -484,6 +666,7 @@ pub fn run() {
             grabbox_update_ytdlp,
             grabbox_pick_folder,
             grabbox_open_extension_folder,
+            grabbox_open_extension_page,
             grabbox_take_pending_url,
             grabbox_torrent_add,
             grabbox_torrent_add_file,
