@@ -79,6 +79,28 @@ After installation, the extension can indicate detected media, provide a context
 
 The extension requires either the desktop application (Section 1a) or the Python server (Section 1b) to be running on the same computer. It communicates with the local server at `http://127.0.0.1:8765`; the download request then goes to the relevant source website.
 
+### The onboarding tour
+
+The first time the app starts, a short tour walks through what GrabBox does:
+paste a link, then add the browser extension, then the queue.
+
+The extension step is a **guided redirect**: its button opens your browser's
+own extension page — `chrome://extensions` for Chromium browsers,
+`about:debugging#/runtime/this-firefox` for Firefox — so the only thing left
+to do is pick the `extension/` folder. GrabBox works out which browser you
+use (on Windows it reads the shell's own browser setting), and falls back to
+the Chromium page when it cannot tell.
+
+The browser opens in the background, so the tour carries on while it does.
+On the plain browser build, where GrabBox cannot open another window — or
+where the desktop shell cannot open a page — the button shows the
+step-by-step guide instead. The tour steps aside for that guide rather than
+sitting behind it.
+
+The tour is remembered per browser profile, so it appears once. To see it
+again, clear the `grabbox:tour-done` key in the browser's local storage, or
+use **Settings → Add the browser extension**.
+
 ---
 
 ## 3. Build and release workflows

@@ -1,0 +1,19 @@
+[package]
+name = "grabbox-core-verify"
+version = "0.0.0"
+edition = "2021"
+rust-version = "1.85"
+
+# This crate exists only to compile and test the parts of the GrabBox
+# desktop engine that do not need Tauri: the shared contract (`spec.rs`)
+# and the two pure core modules (`core/segments.rs`, `core/categorize.rs`).
+# They are copied in verbatim by tools/verify_core.py, so a drift between
+# the copy and the real source is impossible - the copy is regenerated
+# every run.
+[dependencies]
+
+[lib]
+path = "src/lib.rs"
+
+[profile.test]
+opt-level = 0

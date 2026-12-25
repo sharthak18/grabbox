@@ -39,6 +39,12 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
+      - name: Set up Python (Windows sidecar extraction)
+        if: runner.os == 'Windows'
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+
       - name: Stage browser extension as a bundle resource
         run: |
           mkdir -p desktop/src-tauri/extension

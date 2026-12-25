@@ -20,7 +20,7 @@ import time
 import traceback
 import uuid
 
-from . import horse, sniff, ytdlp_env as env, zipeek
+from . import horse, sniff, spec, ytdlp_env as env, zipeek
 
 try:
     import yt_dlp
@@ -653,18 +653,18 @@ class _Paused(Exception):
 
 #: kinds a bare HTTP probe can settle on its own; anything else (a web page,
 #: an unknown stream) goes to yt-dlp's extractors.
-DIRECT_KINDS = ("video", "audio", "image", "app", "archive")
+DIRECT_KINDS = spec.DIRECT_KINDS
 
 
 def probe_url(url, cookies=None):
     """
     Everything the UI needs to show before downloading: what this link is, and
     which qualities exist. Never raises - failures come back as a dict.
+
+    The shape is the shared contract (see docs/SPEC.md); ``spec.empty_probe``
+    guarantees no field is ever missing.
     """
-    result = {"ok": False, "url": url, "kind": "other", "title": url,
-              "formats": [], "entries": [], "is_playlist": False, "thumb": None,
-              "duration": None, "uploader": None, "direct": None,
-              "archive_entries": [], "error": None, "hint": None, "note": None}
+    result = spec.empty_probe(url)
 
     # A HEAD request settles direct files (images, installers, archives) without
     # touching an extractor, and tells us the size up front.
@@ -719,6 +719,7 @@ def probe_url(url, cookies=None):
                             "url": e.get("url") or e.get("webpage_url"),
                             "duration": e.get("duration")})
         result.update(ok=True, is_playlist=True, kind="video",
+                      playlist_count=info.get("playlist_count") or len(entries),
                       title=info.get("title") or url, entries=entries)
         return result
 
@@ -740,6 +741,28 @@ def probe_url(url, cookies=None):
     best_audio = [f for f in formats if f["kind"] == "audio"]
     has_video = any(f["kind"] == "video" for f in formats)
 
+    # Subtitles, when the site offers them. yt-dlp reports them either as a
+    # dict of language -> list of tracks, or (for some extractors) a list.
+    # We only need the language, the extension and a URL the UI can offer.
+    subtitles = []
+    raw_subs = info.get("subtitles") or {}
+    if isinstance(raw_subs, dict):
+        for lang, tracks in raw_subs.items():
+            if not tracks:
+                continue
+            track = tracks[0] if isinstance(tracks, list) and tracks else tracks
+            if not isinstance(track, dict):
+                continue
+            subtitles.append({"lang": lang,
+                              "ext": track.get("ext"),
+                              "url": track.get("url")})
+    elif isinstance(raw_subs, list):
+        for track in raw_subs:
+            if isinstance(track, dict):
+                subtitles.append({"lang": track.get("lang"),
+                                  "ext": track.get("ext"),
+                                  "url": track.get("url")})
+
     # If YouTube only offered <=360p for a video, the HD formats are being
     # withheld behind a PO token (SABR). Warn the UI; the retry ladder and the
     # vendored POT provider are the recovery path.
@@ -758,6 +781,7 @@ def probe_url(url, cookies=None):
         title=info.get("title") or url,
         kind="video" if has_video else ("audio" if best_audio else "other"),
         formats=formats,
+        subtitles=subtitles,
         thumb=info.get("thumbnail"),
         duration=info.get("duration"),
         uploader=info.get("uploader") or info.get("channel"),

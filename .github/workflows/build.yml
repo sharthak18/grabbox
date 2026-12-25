@@ -10,6 +10,23 @@ on:
   workflow_dispatch: {}
 
 jobs:
+  test:
+    name: Python and browser tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+
+      - name: Run product tests
+        run: python tools/run_tests.py
+
   desktop:
     name: GrabBox (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
@@ -136,10 +153,20 @@ jobs:
         working-directory: android
         run: gradle bundleRelease --no-daemon --stacktrace
 
+      - name: Android emulator smoke test
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          profile: pixel_2
+          script: cd android && gradle connectedDebugAndroidTest --no-daemon --stacktrace
+
       - uses: actions/upload-artifact@v7
         with:
           name: GrabBox-Android
-          path: android/app/build/outputs/apk/**/*.apk
+          path: android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
 
       - uses: actions/upload-artifact@v7
         with:

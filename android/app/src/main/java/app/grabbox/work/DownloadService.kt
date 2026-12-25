@@ -1,17 +1,14 @@
 package app.grabbox.work
 
 import android.app.Notification
-import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
-import androidx.core.app.NotificationCompat
-import app.grabbox.GrabBoxApp
-import app.grabbox.MainActivity
-import app.grabbox.R
+import app.grabbox.service.NetworkPolicy
+import app.grabbox.service.Notifications
 import com.yausername.youtubedl_android.YoutubeDL
 import java.io.File
 
@@ -295,6 +292,17 @@ class DownloadService : Service() {
                         notifyProgress(jobId)
                     }
                 },
+                // The "Wi-Fi only" rule: when the network is not
+                // allowed the transfer waits instead of failing. The
+                // job's own setting wins over the global one.
+                canUseNetwork = {
+                    val rules = NetworkPolicy.rules
+                    val jobRules = NetworkPolicy.Rules(
+                        wifiOnly = job.wifiOnly || rules.wifiOnly,
+                        allowMetered = job.allowMetered && rules.allowMetered,
+                    )
+                    NetworkPolicy.allowedWith(this, jobRules)
+                },
             )
             JobStore.update(jobId) {
                 it.copy(
@@ -305,7 +313,14 @@ class DownloadService : Service() {
             notifyDone(jobId)
             true
         } catch (e: Horse.HorsePaused) {
-            JobStore.update(jobId) { it.copy(status = "paused", error = null, hint = null) }
+            // Paused on purpose, or held by the network rule. Either way
+            // the .part file stays and the job can be resumed. The hint
+            // says which, because "Waiting for Wi-Fi" and "Paused" are
+            // different things to a user.
+            val waiting = NetworkPolicy.blockedReason(this)
+            JobStore.update(jobId) {
+                it.copy(status = "paused", error = null, hint = waiting)
+            }
             true
         } catch (e: Horse.HorseError) {
             if (jobId in canceled) {
@@ -359,22 +374,21 @@ class DownloadService : Service() {
     private fun progressNotification(jobId: String, text: String, percent: Float): Notification {
         val job = JobStore.get(jobId)
         val title = job?.filename ?: job?.title ?: "GrabBox download"
-        val contentIntent = PendingIntent.getActivity(
-            this, 0, Intent(this, MainActivity::class.java),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-        )
-        return NotificationCompat.Builder(this, GrabBoxApp.CHANNEL_DOWNLOADS)
-            .setSmallIcon(R.drawable.ic_stat_grabbox)
-            .setContentTitle(title)
-            .setContentText(text)
-            .setOnlyAlertOnce(true)
-            .setOngoing(true)
-            .setContentIntent(contentIntent)
-            .apply {
-                if (percent >= 0) setProgress(100, percent.toInt(), false)
-                else setProgress(100, 0, true)
+        val paused = job?.status == "paused"
+        val details = buildString {
+            if (job != null && job.percent >= 0) {
+                append("${job.percent.toInt()}%")
+                append(" · attempt ${job.attempt}/${job.attempts}")
+            } else {
+                append("attempt ${job?.attempt ?: 1}/${job?.attempts ?: 1}")
             }
-            .build()
+        }
+        return Notifications.progress(
+            this, jobId, title,
+            if (text.isBlank()) details else text,
+            percent,
+            paused = paused,
+        )
     }
 
     private fun notifyProgress(jobId: String) {
@@ -382,30 +396,22 @@ class DownloadService : Service() {
         val text = if (job.percent >= 0)
             "${job.percent.toInt()}% · attempt ${job.attempt}/${job.attempts}"
         else "attempt ${job.attempt}/${job.attempts}"
-        getSystemService(android.app.NotificationManager::class.java)
-            .notify(NOTIFY_ACTIVE, progressNotification(jobId, text, job.percent))
+        Notifications.show(this, jobId, progressNotification(jobId, text, job.percent))
     }
 
     private fun notifyDone(jobId: String) {
         val job = JobStore.get(jobId) ?: return
-        val n = NotificationCompat.Builder(this, GrabBoxApp.CHANNEL_DOWNLOADS)
-            .setSmallIcon(R.drawable.ic_stat_grabbox)
-            .setContentTitle("Download complete")
-            .setContentText(job.filename ?: job.title)
-            .setAutoCancel(true)
-            .build()
-        getSystemService(android.app.NotificationManager::class.java)
-            .notify(jobId.hashCode(), n)
+        Notifications.show(
+            this, jobId,
+            Notifications.done(this, jobId, job.filename ?: job.title,
+                job.filename ?: job.title),
+        )
     }
 
     private fun notifyFailed(jobId: String, error: String) {
-        val n = NotificationCompat.Builder(this, GrabBoxApp.CHANNEL_DOWNLOADS)
-            .setSmallIcon(R.drawable.ic_stat_grabbox)
-            .setContentTitle("Download failed")
-            .setContentText(error.take(120))
-            .setAutoCancel(true)
-            .build()
-        getSystemService(android.app.NotificationManager::class.java)
-            .notify(jobId.hashCode(), n)
+        Notifications.show(
+            this, jobId,
+            Notifications.failed(this, jobId, error),
+        )
     }
 }

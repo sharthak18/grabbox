@@ -38,6 +38,12 @@ object JobStore {
         val error: String? = null,
         val hint: String? = null,
         val customName: String? = null,
+        /** Only download while on an unmetered network. */
+        val wifiOnly: Boolean = false,
+        /** Allow downloads on a metered (mobile data) connection. */
+        val allowMetered: Boolean = true,
+        /** The category the finished file is filed under. */
+        val category: String = "other",
         val createdAt: Long = System.currentTimeMillis(),
     ) {
         val active: Boolean get() = status == "queued" || status == "running"
@@ -81,6 +87,9 @@ object JobStore {
                         filePath = r.optString("filePath").ifBlank { null },
                         outDir = r.optString("outDir"),
                         customName = r.optString("customName").ifBlank { null },
+                        wifiOnly = r.optBoolean("wifiOnly"),
+                        allowMetered = r.optBoolean("allowMetered", true),
+                        category = r.optString("category", "other"),
                         createdAt = r.optLong("createdAt", System.currentTimeMillis()),
                     )
                 )
@@ -110,6 +119,9 @@ object JobStore {
                         .put("filePath", j.filePath ?: "")
                         .put("outDir", j.outDir)
                         .put("customName", j.customName ?: "")
+                        .put("wifiOnly", j.wifiOnly)
+                        .put("allowMetered", j.allowMetered)
+                        .put("category", j.category)
                         .put("createdAt", j.createdAt)
                 )
             }
