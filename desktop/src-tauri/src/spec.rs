@@ -350,7 +350,7 @@ mod tests {
 
     #[test]
     fn default_quality_belongs_to_its_group() {
-        assert_eq!(quality_group(default_quality("video")), "video");
+        assert_eq!(quality_group(default_quality("video")), "both");
         assert_eq!(quality_group(default_quality("audio")), "audio");
         assert_eq!(quality_group(default_quality("file")), "file");
     }

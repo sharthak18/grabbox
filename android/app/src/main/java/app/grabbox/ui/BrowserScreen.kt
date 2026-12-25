@@ -287,7 +287,7 @@ fun BrowserScreen(onGrab: (String) -> Unit) {
                                 // Put the floating download icon on the
                                 // page. It finds the element the user
                                 // touches and offers to grab it.
-                                view?.evaluateJavascript(GRAB_OVERLAY_JS)
+                                view?.evaluateJavascript(GRAB_OVERLAY_JS, null)
                                 // Ask the page itself what is playing.
                                 view?.evaluateJavascript(
                                     "(function(){var v=document.querySelector('video');" +

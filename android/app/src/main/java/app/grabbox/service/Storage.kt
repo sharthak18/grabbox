@@ -1,12 +1,11 @@
 package app.grabbox.service
 
-import android.content.ContentValues
+import android.content.ContentResolver
 import android.content.Context
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.DocumentsContract
-import android.provider.MediaStore
 import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
@@ -162,8 +161,7 @@ object Storage {
         fun publish(): File? {
             val target = tree ?: return file
             return try {
-                copyIntoTree(target, file)
-                file
+                if (copyIntoTree(context, target, file)) file else null
             } catch (e: SecurityException) {
                 null
             } catch (e: IOException) {
@@ -178,26 +176,20 @@ object Storage {
      * The tree may already hold a file with the same name, so we make
      * a unique name rather than overwriting what is there.
      */
-    private fun copyIntoTree(tree: Uri, source: File): Boolean {
-        val resolver = sourceContext(tree, source)
-        val doc = resolver ?: return false
-        val name = uniqueName(doc, source.name)
-        val values = ContentValues().apply {
-            put(MediaStore.Downloads.DISPLAY_NAME, name)
-            put(MediaStore.Downloads.MIME_TYPE, mimeOf(name))
-        }
-        val target = doc.createChildDocument(tree, values) ?: return false
+    private fun copyIntoTree(context: Context, tree: Uri, source: File): Boolean {
+        val resolver = context.contentResolver
+        val name = uniqueName(resolver, tree, source.name)
+        val parent = DocumentsContract.buildDocumentUriUsingTree(
+            tree, DocumentsContract.getTreeDocumentId(tree))
+        val target = DocumentsContract.createDocument(
+            resolver, parent, mimeOf(name), name) ?: return false
         resolver.openOutputStream(target)?.use { out ->
             source.inputStream().use { input -> input.copyTo(out, 64 * 1024) }
         } ?: return false
         return true
     }
 
-    private fun sourceContext(tree: Uri, source: File) =
-        source.context.contentResolver
-
-    private fun uniqueName(tree: Uri, name: String): String {
-        val resolver = tree.let { sourceContext(it, File("/dev/null")) }
+    private fun uniqueName(resolver: ContentResolver, tree: Uri, name: String): String {
         val children = try {
             DocumentsContract.buildChildDocumentsUriUsingTree(
                 tree, DocumentsContract.getTreeDocumentId(tree))

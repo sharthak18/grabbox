@@ -71,7 +71,7 @@ pub fn plan(size: u64, connections: u32) -> Vec<Segment> {
     if size == 0 {
         return Vec::new();
     }
-    let count = connections.min(size) as u64;
+    let count = u64::from(connections).min(size);
     let chunk = size / count;
     let remainder = size % chunk;
     let mut segments = Vec::with_capacity(count as usize);
